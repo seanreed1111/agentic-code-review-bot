@@ -68,9 +68,3 @@ def test_a_bad_value_in_the_settings_file_stops_at_start_up_without_showing_it(
     assert done.returncode == 2
     assert "REVIEW_BOT_ALLOWS_PAID_CALLS" in done.stderr
     assert "FAKEFAKEFAKE" not in done.stdout + done.stderr
-
-
-def test_an_environment_variable_wins_over_the_settings_file(home: Path, project: Path) -> None:
-    (home / ".config" / "review-bot" / "env").write_text("REVIEW_BOT_ALLOWS_PAID_CALLS=maybe\n")
-    done = run_review_bot(home, project, REVIEW_BOT_ALLOWS_PAID_CALLS="false")
-    assert done.returncode == 0

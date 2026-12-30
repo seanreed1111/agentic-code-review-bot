@@ -74,6 +74,10 @@ fi
 # Repo addition, outside the managed block so beads upgrades keep it: scan staged changes
 # for secrets with gitleaks (.pre-commit-config.yaml). git uses this folder for its hooks,
 # so `pre-commit install` is not needed (and refuses to run while core.hooksPath is set).
+if [ -e .gitleaksignore ]; then
+  echo >&2 "gitleaks would skip whatever .gitleaksignore lists: remove that file"
+  exit 1
+fi
 if command -v uvx >/dev/null 2>&1; then
   uvx pre-commit@4.7.0 run --hook-stage pre-commit || exit $?
 else

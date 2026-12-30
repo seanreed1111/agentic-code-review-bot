@@ -2,7 +2,7 @@
 
 ``cli.main()`` builds one ``Settings`` and passes it down. Nothing else reads environment
 variables: ruff's banned-api rule and ``tests/unit/test_no_env_access.py`` fail the build if
-anything does. Tests build their own ``Settings`` with keyword arguments.
+anything does.
 
 The only settings file is ``~/.config/review-bot/env``. The bot runs inside other projects'
 folders, so a ``.env`` there is never read: it could belong to a pull request, and would let

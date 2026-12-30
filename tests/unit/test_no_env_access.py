@@ -2,12 +2,13 @@
 
 All configuration goes through review_bot.settings.Settings, built once in cli.main(). Ruff's
 banned-api rule catches `os.environ` and friends. This test also catches aliases such as
-`from os import environ`, pytest's monkeypatch.setenv, mock.patch.dict("os.environ"), python-dotenv
-and a second BaseSettings subclass. It checks the tests too.
+`from os import environ`, pytest's monkeypatch.setenv and mock.patch.dict("os.environ"). In the
+package, only settings.py may import pydantic-settings or python-dotenv, and only cli.py may build
+a Settings. It is there to catch mistakes, not someone who wants to get round it.
 
 Copied from github.com/seanreed1111/durable-loan-agent-mcp-hitl (MIT) at
-284dfb8444cddf98bffc1ac472c0c598e1ff0e43, tests/unit/test_no_env_access.py, unchanged below
-this note. That file comes from agentic-credit-rag at 09bed91, and catches more.
+284dfb8444cddf98bffc1ac472c0c598e1ff0e43, tests/unit/test_no_env_access.py. That file comes
+from agentic-credit-rag at 09bed91. Changed: the two rules for the package, and patch.object.
 """
 
 import ast
@@ -39,11 +40,10 @@ FILES = sorted(
 )
 
 
-def _is_getattr_argument(node: ast.Constant, tree: ast.Module) -> bool:
+def _names_an_attribute(node: ast.Constant, tree: ast.Module) -> bool:
     return any(
         isinstance(call, ast.Call)
-        and isinstance(call.func, ast.Name)
-        and call.func.id in {"getattr", "setattr"}
+        and ast.unparse(call.func).split(".")[-1] in {"getattr", "setattr", "delattr", "object"}
         and node in call.args
         for call in ast.walk(tree)
     )
@@ -61,9 +61,9 @@ def _violations(path: Path) -> list[str]:
         elif isinstance(node, ast.alias):
             name = node.name
         elif isinstance(node, ast.Constant) and isinstance(node.value, str):
-            # getattr(os, "environ") and mock.patch.dict("os.environ", ...)
+            # getattr(os, "environ"), patch.object(os, "environ", ...) and patch.dict("os.environ")
             name = node.value.removeprefix("os.")
-            if node.value == name and not _is_getattr_argument(node, tree):
+            if node.value == name and not _names_an_attribute(node, tree):
                 name = None
         elif isinstance(node, ast.ImportFrom) and node.module == "os":
             name = "environ" if any(a.name == "*" for a in node.names) else None
@@ -77,15 +77,46 @@ def test_no_direct_environment_access(path: Path) -> None:
     assert _violations(path) == []
 
 
-def test_only_one_settings_class_in_the_package() -> None:
-    classes = [
-        f"{path.name}:{node.name}"
-        for path in SOURCE_FILES
-        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8")))
-        if isinstance(node, ast.ClassDef)
-        and any("BaseSettings" in ast.unparse(base) for base in node.bases)
-    ]
-    assert classes == ["settings.py:Settings"]
+def _settings_misuse(path: Path) -> list[str]:
+    """What only settings.py (import a settings library) and cli.py (build a Settings) may do."""
+    found: list[str] = []
+    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"), filename=str(path))):
+        modules: list[str] = []
+        if isinstance(node, ast.Import):
+            modules = [name.name for name in node.names]
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            modules = [node.module]
+        elif isinstance(node, ast.Call) and ast.unparse(node.func).split(".")[-1] == "Settings":
+            found.append("builds Settings")
+        found += [
+            f"imports {module}"
+            for module in modules
+            if module.split(".")[0] in {"pydantic_settings", "dotenv"}
+        ]
+    return found
+
+
+def test_settings_are_defined_in_one_place_and_built_once() -> None:
+    misuse = {str(path.relative_to(ROOT / "src")): _settings_misuse(path) for path in SOURCE_FILES}
+    assert {path: found for path, found in misuse.items() if found} == {
+        "review_bot/settings.py": ["imports pydantic_settings"],
+        "review_bot/cli.py": ["builds Settings"],
+    }
+
+
+@pytest.mark.parametrize(
+    ("line", "found"),
+    [
+        ("from pydantic_settings import BaseSettings as B", "imports pydantic_settings"),
+        ("import dotenv", "imports dotenv"),
+        ("paid = Settings().allows_paid_calls", "builds Settings"),
+        ("paid = settings.Settings()", "builds Settings"),
+    ],
+)
+def test_the_settings_check_catches_violations(tmp_path: Path, line: str, found: str) -> None:
+    bad = tmp_path / "bad.py"
+    bad.write_text(f"{line}\n")
+    assert _settings_misuse(bad) == [found]
 
 
 @pytest.mark.parametrize(
@@ -99,6 +130,7 @@ def test_only_one_settings_class_in_the_package() -> None:
         ("path = os.path.expandvars('$X')", "expandvars"),
         ("monkeypatch.setenv('X', '1')", "setenv"),
         ("mock.patch.dict('os.environ', {'X': '1'})", "environ"),
+        ("mock.patch.object(os, 'environ', {})", "environ"),
         ("from dotenv import load_dotenv", "load_dotenv"),
     ],
 )

@@ -101,6 +101,8 @@ jobs:
           printf 'ANTHROPIC_API_KEY=sk-ant-api03-%s\n' "$(rand 48)" > "$sample/real/anthropic.env"
           printf 'key = "sk-%s"  # FAKEFAKEFAKE\n' "$(rand 32)" > "$sample/real/marker_on_line.py"
           printf 'key = "sk-%s"  # gitleaks:allow\n' "$(rand 32)" > "$sample/real/allow_comment.py"
+          printf 'GITHUB_TOKEN=ghp_%s\n' "$(rand 36)" > "$sample/real/github.env"
+          printf 'DB=postgres://app:%s@db/app\n' "$(rand 20)" > "$sample/real/database_url.env"
           printf 'ANTHROPIC_API_KEY=sk-ant-api03-FAKEFAKEFAKE%s\n' "$(rand 36)" > "$sample/fake/fake_key.env"
           exit_code() {
             code=0
@@ -116,6 +118,13 @@ jobs:
             exit_code "$file"
             [ "$code" -eq 0 ] || { echo "::error::gitleaks refused the fake key in $file"; exit 1; }
           done
+      - name: No ignore file
+        # gitleaks skips whatever a .gitleaksignore lists, real secrets included.
+        run: |
+          if [ -e .gitleaksignore ]; then
+            echo "::error::.gitleaksignore is not allowed here"
+            exit 1
+          fi
       - name: Scan history
         run: '"$RUNNER_TEMP/gitleaks" git --config .gitleaks.toml --ignore-gitleaks-allow --log-opts="--all" --redact --verbose --no-banner .'
       - name: Scan the checked-out tree

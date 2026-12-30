@@ -10,8 +10,6 @@ Automated code reviewers tend to fail in one of two ways. Some raise so many sma
 
 This project is about earning the reader's attention. **Every finding will have to survive a second agent that tries to disprove it. Critical problems will always stay in view, however unsure the bot is. And a serious claim should come with proof: a test that fails because of the bug.** When a review is cut short, it will say so instead of reporting that all is well.
 
-It is a portfolio project for one developer's own Python repositories. It won't approve or merge anything, and it isn't meant to replace a human reviewer.
-
 ## Tech stack at a glance
 
 **In use now**
@@ -22,7 +20,8 @@ It is a portfolio project for one developer's own Python repositories. It won't 
 | uv | 0.14.0 | Installs Python and the exact locked packages with one command |
 | Pydantic, pydantic-settings | 2.14.4, 2.16.4 | One typed settings object, read once at start-up |
 | pytest, Ruff, ty | 9.2.0, 0.17.8, 1.5.0 | Tests, lint and format, type checks |
-| GitHub Actions, gitleaks, zizmor | 8.30.1, 1.33.1 (the last two) | Run every check, block committed secrets, audit the workflow itself |
+| GitHub Actions | hosted | Runs every check on each pull request |
+| gitleaks, zizmor | 8.30.1, 1.33.1 | Block committed secrets, audit the workflow itself |
 | beads (`bd`) | 1.4.2 | Tracks the phases inside the repo |
 
 **Planned**
@@ -55,6 +54,7 @@ flowchart TB
 - **The model reports facts, and code decides.** The agents say what breaks and what sets it off. A fixed table turns that into a severity, so text in a pull request can't talk the bot into a milder one directly.
 - **Proof means running it.** A generated test runs on the pull request and on the code before it. If it fails only on the new code, the change broke something.
 - **Keys and untrusted code stay apart.** Whatever holds the API key will never run the pull request's code, and whatever runs that code will have no key.
+- **It only advises.** The bot won't approve or merge anything, and isn't meant to replace a human reviewer. It is a portfolio project for one developer's own Python repositories.
 - **A review starts when the owner asks,** with a `/bot-review` comment, because each one costs money.
 
 Development runs on a free, scripted stand-in for the model. **There are no measured results yet:** a later phase will test the bot on known bugs and harmless changes, and publish what it misses and what it makes up.
@@ -92,7 +92,7 @@ uv run ty check
 uv run pytest
 ```
 
-The tests are free and run offline. One of them puts a `.env` file in the current folder and checks that it changes nothing. Another looks for code that reads environment variables outside the settings object, and fails the build if it finds any. GitHub Actions runs the same checks on every pull request, scans the full history for secrets with gitleaks and audits its own workflow with zizmor. Fake secrets in tests must contain `FAKEFAKEFAKE`. Each run makes up realistic keys and checks that gitleaks catches them, and that it lets a marked fake one through.
+The tests are free and run offline. One of them puts a `.env` file in the current folder and checks that it changes nothing. Another looks for the usual ways to read environment variables outside the settings object, and fails the build if it finds one. GitHub Actions runs the same checks on every pull request, scans the full history for secrets with gitleaks and audits its own workflow with zizmor. Fake secrets in tests must contain `FAKEFAKEFAKE`. Each run makes up realistic keys and checks that gitleaks catches them, and that it lets a marked fake one through.
 
 ### Following the work
 
