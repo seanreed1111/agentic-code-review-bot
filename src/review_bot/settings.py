@@ -9,10 +9,14 @@ folders, so a ``.env`` there is never read: it could belong to a pull request, a
 that pull request change the bot's settings.
 """
 
-from pydantic import Field
+from pathlib import Path
+from typing import Annotated
+
+from pydantic import AfterValidator, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 SETTINGS_FILE = "~/.config/review-bot/env"
+RUNS_DIR = "~/.local/state/review-bot/runs"
 
 
 class Settings(BaseSettings):
@@ -28,4 +32,14 @@ class Settings(BaseSettings):
     allows_paid_calls: bool = Field(
         default=False,
         description="Lets commands call Claude, which costs money. No command does so yet.",
+    )
+    inline_comment_cap: int = Field(
+        default=5,
+        ge=0,
+        description="How many findings may be inline comments. The rest go to the digest.",
+    )
+    runs_dir: Annotated[Path, AfterValidator(Path.expanduser)] = Field(
+        default=Path(RUNS_DIR),
+        validate_default=True,
+        description="Where each review leaves its run folder.",
     )

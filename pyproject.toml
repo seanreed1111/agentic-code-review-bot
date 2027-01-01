@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "agentic-code-review-bot"
 version = "0.1.0"
-description = "AI code reviewer for Python pull requests that tries to disprove its own findings, keeps critical bugs visible, and backs them with a failing test. In progress: no review runs yet."
+description = "AI code reviewer for Python pull requests that tries to disprove its own findings, keeps critical bugs visible, and backs them with a failing test. In progress: findings are read from a file, and no model is connected yet."
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
@@ -24,7 +24,9 @@ Repository = "https://github.com/seanreed1111/agentic-code-review-bot"
 
 [dependency-groups]
 dev = [
+    "hypothesis==6.179.0",
     "pytest==9.2.0",
+    "pytest-asyncio==1.5.0",
     "ruff==0.17.8",
     "ty==1.5.0",
 ]
@@ -35,9 +37,15 @@ required-version = "==0.14.0"
 [tool.hatch.build.targets.wheel]
 packages = ["src/review_bot"]
 
+# The demo's recipe, so that `review-bot demo` also works outside a clone.
+[tool.hatch.build.targets.wheel.force-include]
+"examples/pages" = "review_bot/examples/pages"
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra --strict-markers"
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
 
 [tool.ruff]
 line-length = 100

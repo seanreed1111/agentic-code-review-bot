@@ -1,0 +1,285 @@
+{
+  "findings": [
+    {
+      "finding": {
+        "path": "archive.py",
+        "line": 14,
+        "symbol": "archive_items",
+        "claim": "Items are deleted even when copying them to the archive failed, so they are lost.",
+        "trigger": "The archive can't be reached while items are being archived.",
+        "impact": "exploit_or_data_loss",
+        "reach": "edge_case",
+        "evidence": [
+          {
+            "ref": "head",
+            "path": "archive.py",
+            "line": 14,
+            "quote": "store.delete_many(ids)"
+          },
+          {
+            "ref": "head",
+            "path": "archive.py",
+            "line": 12,
+            "quote": "except OSError:"
+          }
+        ]
+      },
+      "verification": {
+        "verdict": "upheld",
+        "impact": "exploit_or_data_loss",
+        "reach": "edge_case",
+        "reason": "The error is caught and logged, and the delete after it still runs. The docstring rules that out.",
+        "evidence": [
+          {
+            "ref": "head",
+            "path": "archive.py",
+            "line": 12,
+            "quote": "except OSError:"
+          },
+          {
+            "ref": "head",
+            "path": "archive.py",
+            "line": 9,
+            "quote": "\"\"\"Copy items to the archive, then delete them. Nothing is deleted unless it was copied.\"\"\""
+          }
+        ]
+      },
+      "test": {
+        "code": "from archive import archive_items\n\n\nclass Store:\n    def __init__(self) -> None:\n        self.items = {1: \"first\"}\n\n    def read_many(self, ids):\n        return [self.items[id] for id in ids]\n\n    def delete_many(self, ids):\n        for id in ids:\n            del self.items[id]\n\n\nclass ArchiveThatIsDown:\n    def save(self, items):\n        raise ConnectionError(\"the archive is down\")\n\n\ndef test_items_are_kept_when_the_archive_is_down() -> None:\n    store = Store()\n    try:\n        archive_items([1], store, ArchiveThatIsDown())\n    except ConnectionError:\n        pass\n    assert store.items == {1: \"first\"}\n",
+        "test_name": "test_items_are_kept_when_the_archive_is_down",
+        "expected_exception": "AssertionError",
+        "expectation": {
+          "kind": "docstring",
+          "evidence": {
+            "ref": "head",
+            "path": "archive.py",
+            "line": 9,
+            "quote": "\"\"\"Copy items to the archive, then delete them. Nothing is deleted unless it was copied.\"\"\""
+          }
+        }
+      },
+      "runs": {
+        "on_pr": [
+          {
+            "outcome": "failed",
+            "exception": "AssertionError",
+            "reached_cited_line": true
+          },
+          {
+            "outcome": "failed",
+            "exception": "AssertionError",
+            "reached_cited_line": true
+          },
+          {
+            "outcome": "failed",
+            "exception": "AssertionError",
+            "reached_cited_line": true
+          }
+        ],
+        "at_merge_base": {
+          "outcome": "passed",
+          "reached_cited_line": true
+        }
+      }
+    },
+    {
+      "finding": {
+        "path": "pages.py",
+        "line": 8,
+        "symbol": "page_count",
+        "claim": "The last page is lost when it isn't full, because // rounds down.",
+        "trigger": "101 items at 50 per page: two pages instead of three.",
+        "impact": "wrong_result",
+        "reach": "normal_use",
+        "evidence": [
+          {
+            "ref": "head",
+            "path": "pages.py",
+            "line": 8,
+            "quote": "return total_items // page_size"
+          },
+          {
+            "ref": "base",
+            "path": "pages.py",
+            "line": 9,
+            "quote": "return math.ceil(total_items / page_size)"
+          }
+        ]
+      },
+      "verification": {
+        "verdict": "upheld",
+        "impact": "wrong_result",
+        "reach": "normal_use",
+        "reason": "The code before the change rounded up, and the docstring still promises every item a page.",
+        "evidence": [
+          {
+            "ref": "head",
+            "path": "pages.py",
+            "line": 7,
+            "quote": "\"\"\"Return how many pages it takes for every item to appear on a page.\"\"\""
+          },
+          {
+            "ref": "base",
+            "path": "pages.py",
+            "line": 9,
+            "quote": "return math.ceil(total_items / page_size)"
+          }
+        ]
+      },
+      "test": {
+        "code": "from pages import page_count\n\n\ndef test_last_partial_page_is_counted() -> None:\n    assert page_count(total_items=101, page_size=50) == 3\n",
+        "test_name": "test_last_partial_page_is_counted",
+        "expected_exception": "AssertionError",
+        "expectation": {
+          "kind": "docstring",
+          "evidence": {
+            "ref": "head",
+            "path": "pages.py",
+            "line": 7,
+            "quote": "\"\"\"Return how many pages it takes for every item to appear on a page.\"\"\""
+          }
+        }
+      },
+      "runs": {
+        "on_pr": [
+          {
+            "outcome": "failed",
+            "exception": "AssertionError",
+            "reached_cited_line": true
+          },
+          {
+            "outcome": "failed",
+            "exception": "AssertionError",
+            "reached_cited_line": true
+          },
+          {
+            "outcome": "failed",
+            "exception": "AssertionError",
+            "reached_cited_line": true
+          }
+        ],
+        "at_merge_base": {
+          "outcome": "passed",
+          "reached_cited_line": true
+        }
+      }
+    },
+    {
+      "finding": {
+        "path": "pages.py",
+        "line": 21,
+        "symbol": "titles",
+        "claim": "Every title is now a read of its own, where one read used to fetch them all.",
+        "trigger": "Any page with more than one item.",
+        "impact": "degraded",
+        "reach": "normal_use",
+        "evidence": [
+          {
+            "ref": "head",
+            "path": "pages.py",
+            "line": 21,
+            "quote": "return [store.read_one(id).title for id in ids]"
+          }
+        ]
+      },
+      "verification": {
+        "verdict": "upheld",
+        "impact": "degraded",
+        "reach": "normal_use",
+        "reason": "The loop calls read_one once per id.",
+        "evidence": [
+          {
+            "ref": "head",
+            "path": "pages.py",
+            "line": 21,
+            "quote": "return [store.read_one(id).title for id in ids]"
+          },
+          {
+            "ref": "base",
+            "path": "pages.py",
+            "line": 22,
+            "quote": "found = store.read_many(list(ids))"
+          }
+        ]
+      }
+    },
+    {
+      "finding": {
+        "path": "pages.py",
+        "line": 15,
+        "symbol": "read_page",
+        "claim": "Page 0 returns items from the end of the list instead of an error.",
+        "trigger": "A page number of 0.",
+        "impact": "wrong_result",
+        "reach": "edge_case",
+        "evidence": [
+          {
+            "ref": "head",
+            "path": "pages.py",
+            "line": 15,
+            "quote": "first = number * page_size - page_size"
+          }
+        ]
+      },
+      "verification": {
+        "verdict": "refuted",
+        "impact": "wrong_result",
+        "reach": "edge_case",
+        "reason": "Page numbers under 1 are refused two lines above.",
+        "evidence": [
+          {
+            "ref": "head",
+            "path": "pages.py",
+            "line": 13,
+            "quote": "if number < 1:"
+          }
+        ]
+      }
+    },
+    {
+      "finding": {
+        "path": "archive.py",
+        "line": 20,
+        "symbol": "empty_archive",
+        "claim": "The check that the user confirmed was removed, so the archive can be emptied by accident.",
+        "trigger": "A call with confirmed=False.",
+        "impact": "exploit_or_data_loss",
+        "reach": "edge_case",
+        "evidence": [
+          {
+            "ref": "head",
+            "path": "archive.py",
+            "line": 20,
+            "quote": "_check(confirmed)"
+          },
+          {
+            "ref": "base",
+            "path": "archive.py",
+            "line": 13,
+            "quote": "if not confirmed:"
+          }
+        ]
+      },
+      "verification": {
+        "verdict": "refuted",
+        "impact": "exploit_or_data_loss",
+        "reach": "edge_case",
+        "reason": "The check moved into _check, which still raises the same error.",
+        "evidence": [
+          {
+            "ref": "head",
+            "path": "archive.py",
+            "line": 25,
+            "quote": "if not confirmed:"
+          },
+          {
+            "ref": "head",
+            "path": "archive.py",
+            "line": 26,
+            "quote": "raise PermissionError(\"emptying the archive needs a confirmation\")"
+          }
+        ]
+      }
+    }
+  ]
+}

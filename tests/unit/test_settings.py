@@ -3,6 +3,7 @@ this machine can't change a result."""
 
 import subprocess
 import sys
+from functools import partial
 from pathlib import Path
 
 import pytest
@@ -10,7 +11,10 @@ from pydantic import ValidationError
 
 from review_bot.settings import Settings
 
-PRINT_SETTINGS = "from review_bot.settings import Settings; print(Settings().model_dump_json())"
+PRINT_SETTINGS = (
+    "from review_bot.settings import Settings; "
+    "print(Settings().model_dump_json(include={'allows_paid_calls'}))"
+)
 OFF = '{"allows_paid_calls":false}\n'
 ON = '{"allows_paid_calls":true}\n'
 
@@ -66,3 +70,22 @@ def test_ignores_variables_without_the_prefix(home: Path, project: Path) -> None
 def test_refuses_a_value_that_is_neither_true_nor_false() -> None:
     with pytest.raises(ValidationError):
         Settings.model_validate({"allows_paid_calls": "maybe"})
+
+
+def test_defaults_of_a_review(home: Path, project: Path) -> None:
+    script = (
+        "from review_bot.settings import Settings; s = Settings(); "
+        "print(s.inline_comment_cap, s.runs_dir)"
+    )
+    run = partial(subprocess.run, cwd=project, capture_output=True, text=True, check=True)
+    command = [sys.executable, "-c", script]
+    assert (
+        run(command, env={"HOME": str(home)}).stdout == f"5 {home}/.local/state/review-bot/runs\n"
+    )
+    changed = {"REVIEW_BOT_INLINE_COMMENT_CAP": "2", "REVIEW_BOT_RUNS_DIR": "~/reviews"}
+    assert run(command, env={"HOME": str(home), **changed}).stdout == f"2 {home}/reviews\n"
+
+
+def test_refuses_an_inline_limit_below_zero() -> None:
+    with pytest.raises(ValidationError):
+        Settings.model_validate({"inline_comment_cap": -1})
