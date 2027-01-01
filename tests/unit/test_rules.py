@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from review_bot.models import RepoRules
+from review_bot.models import ProjectRule, RepoRules
 from review_bot.repo.rules import RULES_FILE, RulesError, read_rules
 from tests.repos import commit, new_repo, reader
 
@@ -49,3 +49,25 @@ async def test_a_file_that_cannot_be_read_is_an_error_and_not_the_defaults(tmp_p
 async def test_only_true_and_false_count(tmp_path: Path) -> None:
     with pytest.raises(RulesError, match="wrong_result_is_critical"):
         await rules(tmp_path, 'wrong_result_is_critical = "yes"\n')
+
+
+async def test_projects_in_the_rules(tmp_path: Path) -> None:
+    found = await rules(
+        tmp_path,
+        '[[projects]]\npath = "./tools/"\nimport_paths = ["lib", "."]\n[[projects]]\npath = "."\n',
+    )
+    assert found.projects == (
+        ProjectRule(path="tools", import_paths=("lib", ".")),
+        ProjectRule(path="."),
+    )
+
+
+@pytest.mark.parametrize("path", ["/etc", "..", "a/../../b", "a:b", "a\\nb"])
+@pytest.mark.parametrize("key", ["path", "import_paths"])
+async def test_a_project_has_to_be_inside_the_repo(tmp_path: Path, path: str, key: str) -> None:
+    lines = {"path": '"."', "import_paths": "[]"} | {
+        key: f'"{path}"' if key == "path" else f'["{path}"]'
+    }
+    text = "[[projects]]\n" + "".join(f"{name} = {value}\n" for name, value in lines.items())
+    with pytest.raises(RulesError, match=rf"projects\.0\.{key}"):
+        await rules(tmp_path, text)

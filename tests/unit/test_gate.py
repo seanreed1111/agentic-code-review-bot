@@ -4,11 +4,21 @@ from pathlib import Path
 
 import pytest
 
-from review_bot.gate import check_findings, check_verification, locate
-from review_bot.models import Evidence, Finding, FindingDraft, Impact, Reach, Ref, Verdict
+from review_bot.gate import check_findings, check_source, check_verification, locate
+from review_bot.models import (
+    Evidence,
+    Expectation,
+    Finding,
+    FindingDraft,
+    Impact,
+    ProofTest,
+    Reach,
+    Ref,
+    Verdict,
+)
 from review_bot.repo.diff import Change
 from review_bot.repo.git_repo import GitCodeReader, GitError
-from tests.repos import answer, cite, commit, draft, new_repo, reader
+from tests.repos import answer, cite, commit, draft, generated, new_repo, reader
 
 BASE = "".join(f"line {n}\n" for n in range(1, 21))
 HEAD = BASE.replace("line 5\n", "line five\n").replace("line 15\n", "")
@@ -153,3 +163,16 @@ async def test_an_answer_with_a_bad_citation_counts_as_unsure(
         checked = await check_verification(answer(verdict, *facts, *evidence), check.code)
         assert checked.verdict is Verdict.UNSURE
         assert "doesn't count" in checked.reason
+
+
+async def test_a_made_up_source_for_the_right_answer_counts_as_none(check: Gate) -> None:
+    def test(line: int, quote: str) -> ProofTest:
+        source = Expectation(kind="docstring", evidence=cite("app.py", line, quote))
+        return generated("", source=source)
+
+    moved = await check_source(test(7, "line five"), check.code)
+    assert moved.expectation is not None
+    assert moved.expectation.evidence.line == 5
+    assert (await check_source(test(5, "made up"), check.code)).expectation is None
+    unsourced = generated("", source=None)
+    assert await check_source(unsourced, check.code) == unsourced

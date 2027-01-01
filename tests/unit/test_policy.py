@@ -86,6 +86,7 @@ def test_what_the_runs_show(has_source: bool, on_pr: Run, base: Run | None, want
 
 def test_mixed_runs_are_flaky() -> None:
     assert classify(proof_test(), [FAIL, PASS, FAIL], PASS) is Proof.FLAKY
+    assert classify(proof_test(), [FAIL, TYPE_ERROR, FAIL], PASS) is Proof.FLAKY
 
 
 def test_no_test_and_no_runs_say_nothing() -> None:

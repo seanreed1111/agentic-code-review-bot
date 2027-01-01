@@ -7,7 +7,15 @@ merges reports of the same problem, and says which findings are about code outsi
 
 from collections.abc import Sequence
 
-from review_bot.models import Evidence, Finding, FindingDraft, Reach, Verdict, Verification
+from review_bot.models import (
+    Evidence,
+    Finding,
+    FindingDraft,
+    ProofTest,
+    Reach,
+    Verdict,
+    Verification,
+)
 from review_bot.ports import CodeReader
 from review_bot.repo.diff import Change
 
@@ -75,6 +83,15 @@ async def check_verification(verification: Verification, code: CodeReader) -> Ve
         f"Its reason: {verification.reason}"
     )
     return verification.model_copy(update={"verdict": Verdict.UNSURE, "reason": reason})
+
+
+async def check_source(test: ProofTest, code: CodeReader) -> ProofTest:
+    """A test whose source for the right answer isn't there counts as one without a source."""
+    if test.expectation is None:
+        return test
+    evidence = await locate(test.expectation.evidence, code)
+    source = evidence and test.expectation.model_copy(update={"evidence": evidence})
+    return test.model_copy(update={"expectation": source})
 
 
 async def _with_real_lines(draft: FindingDraft, code: CodeReader) -> FindingDraft | None:

@@ -1,10 +1,22 @@
-"""The parts that can be swapped. Today every agent and the sandbox answer from a file."""
+"""The parts that can be swapped. Today every agent answers from a file."""
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
+from contextlib import AbstractAsyncContextManager
+from dataclasses import dataclass
+from pathlib import Path
 from typing import Protocol
 
-from review_bot.models import Finding, FindingDraft, ProofResult, ProofTest, Ref, Verification
+from review_bot.models import (
+    Finding,
+    FindingDraft,
+    ProofResult,
+    ProofTest,
+    Ref,
+    RepoRules,
+    Verification,
+)
 from review_bot.repo.diff import Change
+from review_bot.repo.git_repo import GitRepo
 
 
 class StageError(Exception):
@@ -40,4 +52,22 @@ class TestWriter(Protocol):
 
 
 class Sandbox(Protocol):
-    async def prove(self, finding: Finding, test: ProofTest) -> ProofResult: ...
+    async def prove(self, finding: Finding, test: ProofTest) -> ProofResult:
+        """Run the test. If it can't be run, the answer is inconclusive and says why."""
+        ...
+
+
+@dataclass(frozen=True)
+class Target:
+    """The two versions that a sandbox runs tests on."""
+
+    repo: GitRepo
+    merge_base: str
+    head: str
+    change: Change
+    rules: RepoRules
+    code: CodeReader
+    workspace: Path  # a folder that the sandbox may make, and has to delete
+
+
+type OpenSandbox = Callable[[Target], AbstractAsyncContextManager[Sandbox]]

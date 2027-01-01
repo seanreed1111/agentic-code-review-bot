@@ -43,7 +43,8 @@ packages = ["src/review_bot"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-ra --strict-markers"
+addopts = "-ra --strict-markers -m 'not docker'"
+markers = ["docker: needs Docker and a network. Run these with `uv run pytest -m docker`"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 

@@ -38,6 +38,16 @@ class Settings(BaseSettings):
         ge=0,
         description="How many findings may be inline comments. The rest go to the digest.",
     )
+    proof_timeout_seconds: int = Field(
+        default=60,
+        ge=1,
+        description="How long a generated test may run, each time, before it is stopped.",
+    )
+    proof_runs: int = Field(
+        default=3,
+        ge=1,
+        description="How often a generated test runs on the pull request. One can't show a flake.",
+    )
     runs_dir: Annotated[Path, AfterValidator(Path.expanduser)] = Field(
         default=Path(RUNS_DIR),
         validate_default=True,

@@ -1,11 +1,12 @@
-"""A finder, verifier, test writer and sandbox that answer from a file. No model, no cost.
+"""A finder, verifier and test writer that answer from a file. No model, no cost.
 
-The file lists findings. Each can carry the second check's answer, a test and what that test did,
-so every lane can be shown before the real stages exist. Answers are matched by claim, because
-the gate numbers the findings later.
+The file lists findings. Each can carry the second check's answer, a test and what that test did.
+A test without recorded results is run for real, in the sandbox that was given. Answers are
+matched by claim, because the gate numbers the findings later.
 """
 
-from collections.abc import Sequence
+from collections.abc import AsyncGenerator, Sequence
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import Self
 
@@ -24,7 +25,7 @@ from review_bot.models import (
     Verification,
 )
 from review_bot.policy import DEMONSTRATED, classify
-from review_bot.ports import StageError
+from review_bot.ports import OpenSandbox, Sandbox, StageError, Target
 from review_bot.repo.diff import Change
 
 STRONGEST_FIRST = (Verdict.UPHELD, Verdict.UNSURE, Verdict.REFUTED)
@@ -76,9 +77,14 @@ def read_script(text: str) -> Script:
 
 @dataclass(frozen=True)
 class ScriptedStages:
-    """Plays all four parts: Finder, Verifier, TestWriter and Sandbox."""
+    """Plays three parts: Finder, Verifier and TestWriter. Opens the sandbox for the fourth."""
 
     script: Script
+    open_real_sandbox: OpenSandbox | None = None
+
+    @property
+    def runs_tests(self) -> bool:
+        return any(item.test is not None and item.runs is None for item in self.script.findings)
 
     def _about(self, finding: Finding) -> list[ScriptedFinding]:
         """What the file says about the finding and about those merged into it."""
@@ -107,10 +113,30 @@ class ScriptedStages:
         tested.sort(key=lambda item: _proof(item) not in DEMONSTRATED)
         return tested[0].test if tested else None
 
+    @asynccontextmanager
+    async def open_sandbox(self, target: Target) -> AsyncGenerator[Sandbox]:
+        if self.open_real_sandbox is None:
+            yield ScriptedSandbox(self)
+        else:
+            async with self.open_real_sandbox(target) as real:
+                yield ScriptedSandbox(self, real)
+
+
+@dataclass(frozen=True)
+class ScriptedSandbox:
+    """Gives the recorded results, and passes on a test that has none."""
+
+    stages: ScriptedStages
+    real: Sandbox | None = None
+
     async def prove(self, finding: Finding, test: ProofTest) -> ProofResult:
-        runs = next(item.runs for item in self._about(finding) if item.test == test)
+        about = [item for item in self.stages._about(finding) if item.test is not None]
+        same = [item for item in about if item.test and item.test.code == test.code]
+        runs = same[0].runs
         if runs is None:
-            raise StageError("the file holds no test results for it")
+            if self.real is None:
+                raise StageError("the file holds no test results for it")
+            return await self.real.prove(finding, test)
         return ProofResult(
             proof=classify(test, runs.on_pr, runs.at_merge_base),
             reason="results read from a file",

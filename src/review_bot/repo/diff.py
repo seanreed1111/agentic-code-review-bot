@@ -58,6 +58,13 @@ class Change:
         """Whether the change added this head line, or removed this base line."""
         return line in self._touched.get((ref, path), frozenset())
 
+    def old_path(self, path: str) -> str | None:
+        """What a file of the head was called at the base, or None if it is new."""
+        for file in self.files:
+            if file.path == path and not file.is_deleted:
+                return file.old_path
+        return path
+
     @property
     def reviewed(self) -> tuple[FileChange, ...]:
         return tuple(file for file in self.files if file.skipped is None)

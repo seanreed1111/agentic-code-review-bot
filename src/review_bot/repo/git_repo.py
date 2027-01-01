@@ -6,7 +6,8 @@ in the pull request can't change what the bot sees. Git runs with an argument li
 
 import asyncio
 import re
-from collections.abc import Iterator, Sequence
+from collections.abc import AsyncGenerator, Awaitable, Callable, Iterator, Sequence
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -31,7 +32,9 @@ _UNSET = (
     *("GIT_DEFAULT_HASH", "GIT_TEMPLATE_DIR"),
 )
 CLEAN_ENV = ("env", *(part for name in _UNSET for part in ("-u", name)))
+GIT = ("git", "--no-pager", "--no-replace-objects")
 REGULAR_FILES = {"100644", "100755"}
+LINK = "120000"
 NO_FILE = "000000"
 FILES_AT_ONCE = 8
 
@@ -45,6 +48,13 @@ class GitError(Exception):
 
 
 @dataclass(frozen=True)
+class TreeEntry:
+    mode: str
+    id: str  # of the blob, or the commit of a submodule
+    path: bytes  # as git has it, which needn't be UTF-8
+
+
+@dataclass(frozen=True)
 class GitRepo:
     folder: Path
 
@@ -54,10 +64,7 @@ class GitRepo:
             () if dates is None else (f"GIT_AUTHOR_DATE={dates}", f"GIT_COMMITTER_DATE={dates}")
         )
         process = await asyncio.create_subprocess_exec(
-            *CLEAN_ENV,
-            *variables,
-            *("git", "--no-pager", "--no-replace-objects"),
-            *arguments,
+            *(*CLEAN_ENV, *variables, *GIT, *arguments),
             cwd=self.folder,
             stdin=asyncio.subprocess.DEVNULL,
             stdout=asyncio.subprocess.PIPE,
@@ -109,16 +116,53 @@ class GitRepo:
 
     async def files(self, commit: str) -> dict[str, str | None]:
         """Every path and its blob id, or None for a link or a submodule."""
+        return {
+            _path(entry.path): entry.id if entry.mode in REGULAR_FILES else None
+            for entry in await self.tree(commit)
+        }
+
+    async def tree(self, commit: str) -> list[TreeEntry]:
+        """Everything in a commit, links and submodules too."""
         out = await self.run("ls-tree", "-r", "-z", "--full-tree", commit)
-        found: dict[str, str | None] = {}
+        found = []
         for entry in out.split(b"\0")[:-1]:
             about, _, path = entry.partition(b"\t")
-            mode, _, blob = about.decode().split()
-            found[_path(path)] = blob if mode in REGULAR_FILES else None
+            mode, _, id = about.decode().split()
+            found.append(TreeEntry(mode, id, path))
         return found
 
     async def blob(self, blob: str) -> bytes:
         return await self.run("cat-file", "blob", blob)
+
+    @asynccontextmanager
+    async def blobs(self) -> AsyncGenerator[Callable[[str], Awaitable[bytes]]]:
+        """Read many blobs through one git process, one after the other."""
+        process = await asyncio.create_subprocess_exec(
+            *(*CLEAN_ENV, *GIT, "cat-file", "--batch"),
+            cwd=self.folder,
+            stdin=asyncio.subprocess.PIPE,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.DEVNULL,
+        )
+        asked, answers = process.stdin, process.stdout
+        assert asked is not None
+        assert answers is not None
+
+        async def read(blob: str) -> bytes:
+            asked.write(f"{blob}\n".encode())
+            await asked.drain()
+            header = (await answers.readline()).split()
+            if len(header) != 3:  # "ID missing", or nothing when git has stopped
+                raise GitError(f"git can't read {blob}")
+            content = await answers.readexactly(int(header[2]) + 1)
+            return content[:-1]
+
+        try:
+            yield read
+        finally:
+            if process.returncode is None:
+                process.kill()
+            await process.wait()
 
     async def change(self, merge_base: str, head: str) -> Change:
         """What ``head`` changes since ``merge_base``, renames followed."""
