@@ -3,6 +3,7 @@
 A pull request can edit ``.review-bot.toml``, but the edit has no effect until it is merged.
 """
 
+import json
 import tomllib
 
 from pydantic import ValidationError
@@ -24,7 +25,9 @@ async def read_rules(code: CodeReader) -> RepoRules:
             raise RulesError(f"{RULES_FILE} at the merge base isn't a plain UTF-8 text file")
         return RepoRules()
     try:
-        return RepoRules.model_validate(tomllib.loads("\n".join(lines)), strict=True)
+        content = tomllib.loads("\n".join(lines))
+        # By way of JSON, where a list may stand for a tuple and "yes" still isn't true.
+        return RepoRules.model_validate_json(json.dumps(content, default=str), strict=True)
     except tomllib.TOMLDecodeError as error:
         raise RulesError(f"{RULES_FILE} at the merge base isn't valid TOML: {error}") from error
     except ValidationError as error:

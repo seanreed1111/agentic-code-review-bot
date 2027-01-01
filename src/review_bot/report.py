@@ -176,7 +176,10 @@ def _finding(item: ReviewedFinding) -> str:
 def _test(item: ReviewedFinding) -> str:
     if item.proof is None:
         return "none"
-    return PROOFS[item.proof.proof]
+    shown = PROOFS[item.proof.proof]
+    if item.proof.proof is Proof.INCONCLUSIVE:
+        shown += f": {plain(item.proof.reason)}"
+    return shown
 
 
 def _second_check(item: ReviewedFinding) -> str:

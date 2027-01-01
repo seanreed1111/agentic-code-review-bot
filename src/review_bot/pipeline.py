@@ -21,11 +21,14 @@ from review_bot.models import (
     StageStatus,
     Verification,
 )
-from review_bot.ports import Finder, Sandbox, StageError, TestWriter, Verifier
+from review_bot.ports import Finder, OpenSandbox, StageError, Target, TestWriter, Verifier
 from review_bot.repo.git_repo import GitCodeReader, GitRepo
 from review_bot.repo.rules import RULES_FILE, read_rules
 from review_bot.report import render
-from review_bot.run_folder import RunFolder, RunInfo
+from review_bot.run_folder import RunFolder, RunFolderError, RunInfo
+
+WORKSPACE = "sandbox"  # both versions and what they need, for as long as the tests run
+PROOFS = "proofs.json"
 
 
 @dataclass(frozen=True)
@@ -33,7 +36,7 @@ class Reviewers:
     finder: Finder
     verifier: Verifier
     test_writer: TestWriter
-    sandbox: Sandbox
+    open_sandbox: OpenSandbox
     source: str  # said in the report: where the findings come from
 
 
@@ -53,23 +56,86 @@ class _Progress:
     async def each[T](
         self, stage: Stage, findings: Sequence[Finding], ask: Callable[[Finding], Awaitable[T]]
     ) -> dict[str, T]:
-        """Ask about every finding side by side. One failure leaves the others alone."""
-        answers = await asyncio.gather(*map(ask, findings), return_exceptions=True)
-        found: dict[str, T] = {}
-        problems: list[str] = []
-        for finding, answer in zip(findings, answers, strict=True):
-            if isinstance(answer, Exception):
-                problems.append(f"{finding.id}: {explain(answer)}")
-            elif isinstance(answer, BaseException):
-                raise answer
-            else:
-                found[finding.id] = answer
+        found, problems = await _each(findings, ask)
         await self.finish(stage, problems)
         return found
 
 
+async def _each[T](
+    findings: Sequence[Finding], ask: Callable[[Finding], Awaitable[T]]
+) -> tuple[dict[str, T], list[str]]:
+    """Ask about every finding side by side. One failure leaves the others alone."""
+    answers = await asyncio.gather(*map(ask, findings), return_exceptions=True)
+    found: dict[str, T] = {}
+    problems: list[str] = []
+    for finding, answer in zip(findings, answers, strict=True):
+        if isinstance(answer, Exception):
+            problems.append(f"{finding.id}: {explain(answer)}")
+        elif isinstance(answer, BaseException):
+            raise answer
+        else:
+            found[finding.id] = answer
+    return found, problems
+
+
 def explain(error: Exception) -> str:
     return str(error) if isinstance(error, StageError) else f"{type(error).__name__}: {error}"
+
+
+async def _prove(
+    progress: _Progress,
+    target: Target,
+    open_sandbox: OpenSandbox,
+    findings: Mapping[str, Finding],
+    tests: Mapping[str, ProofTest],
+) -> dict[str, ProofResult]:
+    """Run every test and write down what each showed."""
+    proofs: dict[str, ProofResult] = {}
+    problems: list[str] = []
+    to_prove = [findings[id] for id in tests]
+    try:
+        if to_prove:
+            async with open_sandbox(target) as sandbox:
+
+                async def prove(finding: Finding) -> ProofResult:
+                    test = await gate.check_source(tests[finding.id], target.code)
+                    return await sandbox.prove(finding, test)
+
+                proofs, problems = await _each(to_prove, prove)
+    except Exception as error:  # opening it or tidying up. What was shown until then still counts
+        problems.append(explain(error))
+    await progress.folder.write(PROOFS, proofs)
+    await progress.finish(Stage.PROVE, problems)
+    return proofs
+
+
+async def prove_run(
+    repo: GitRepo, folder: RunFolder, open_sandbox: OpenSandbox
+) -> tuple[StageStatus, dict[str, ProofResult]]:
+    """Only the proofs, for a run folder that already holds the findings and their tests."""
+    if folder.has(PROOFS):
+        raise RunFolderError(f"{folder.path} already has its proofs, and a step is never redone")
+    info = await folder.read("run.json", RunInfo)
+    findings = await folder.read("findings.json", dict[str, Finding])
+    tests = await folder.read("tests.json", dict[str, ProofTest])
+    if any(finding.id != id for id, finding in findings.items()):
+        raise RunFolderError(f"{folder.path} has a finding under another id than its own")
+    if missing := tests.keys() - findings.keys():
+        raise RunFolderError(f"{folder.path} has a test for {min(missing)}, and no such finding")
+    merge_base, head = await repo.commit(info.merge_base), await repo.commit(info.head)
+    code = GitCodeReader(repo, {"base": merge_base, "head": head})
+    target = Target(
+        repo,
+        merge_base,
+        head,
+        await repo.change(merge_base, head),
+        await read_rules(code),  # from git again: the folder may come from another machine
+        code,
+        folder.path / WORKSPACE,
+    )
+    progress = _Progress(folder)
+    proofs = await _prove(progress, target, open_sandbox, findings, tests)
+    return progress.statuses[-1], proofs
 
 
 async def review(
@@ -128,12 +194,8 @@ async def review(
     tests = {id: test for id, test in written.items() if test is not None}
     await folder.write("tests.json", tests)
 
-    def prove(finding: Finding) -> Awaitable[ProofResult]:
-        return reviewers.sandbox.prove(finding, tests[finding.id])
-
-    to_prove = [finding for finding in to_test if finding.id in tests]
-    proofs = await progress.each(Stage.PROVE, to_prove, prove)
-    await folder.write("proofs.json", proofs)
+    target = Target(repo, merge_base, head, change, rules, code, folder.path / WORKSPACE)
+    proofs = await _prove(progress, target, reviewers.open_sandbox, _by_id(findings), tests)
 
     reviewed = []
     for finding in findings:

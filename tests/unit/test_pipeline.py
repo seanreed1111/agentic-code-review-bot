@@ -1,7 +1,8 @@
 """Whole reviews of small repositories, with stages that fail in different ways."""
 
 import json
-from collections.abc import Sequence
+from collections.abc import AsyncGenerator, Sequence
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, field, replace
 from functools import partial
 from pathlib import Path
@@ -24,7 +25,7 @@ from review_bot.models import (
     Verification,
 )
 from review_bot.pipeline import Reviewers, review
-from review_bot.ports import StageError
+from review_bot.ports import Sandbox, StageError, Target
 from review_bot.repo.diff import Change
 from review_bot.repo.rules import RULES_FILE
 from review_bot.run_folder import RunFolder
@@ -67,6 +68,10 @@ class FakeStages:
             code="", test_name="t", expected_exception="AssertionError", expectation=None
         )
 
+    @asynccontextmanager
+    async def open_sandbox(self, target: Target) -> AsyncGenerator[Sandbox]:
+        yield self
+
     async def prove(self, finding: Finding, test: ProofTest) -> ProofResult:
         self._ask("prove", finding.claim)
         run = Run(outcome=Outcome.FAILED, exception="AssertionError", reached_cited_line=True)
@@ -91,7 +96,7 @@ async def run(tmp_path: Path):
             repo,
             "main",
             "pr",
-            Reviewers(stages, stages, stages, stages, "From a test."),
+            Reviewers(stages, stages, stages, stages.open_sandbox, "From a test."),
             inline_cap=5,
             new_folder=partial(RunFolder.create, tmp_path / "runs"),
         )
@@ -207,7 +212,7 @@ async def whole_review(
         repo,
         "main",
         "pr",
-        Reviewers(stages, stages, stages, stages, "From a test."),
+        Reviewers(stages, stages, stages, stages.open_sandbox, "From a test."),
         inline_cap=5,
         new_folder=partial(RunFolder.create, folder / "runs"),
     )
@@ -285,7 +290,7 @@ async def test_a_file_git_cannot_read_leaves_the_rest_of_the_review(tmp_path: Pa
         repo,
         "main",
         "pr",
-        Reviewers(stages, stages, stages, stages, "From a test."),
+        Reviewers(stages, stages, stages, stages.open_sandbox, "From a test."),
         inline_cap=5,
         new_folder=partial(RunFolder.create, tmp_path / "runs"),
     )
@@ -293,3 +298,34 @@ async def test_a_file_git_cannot_read_leaves_the_rest_of_the_review(tmp_path: Pa
     assert [status.stage for status in done.unfinished] == ["find", "verify"]
     assert "- **find:** f2: its evidence couldn't be read" in report(folder)
     assert "- **verify:** f1: GitError" in report(folder)
+
+
+@pytest.mark.parametrize("when", ["opening", "closing"])
+async def test_a_sandbox_that_fails_as_a_whole_hides_nothing(tmp_path: Path, when: str) -> None:
+    """A pull request can try this, by leaving something that can't be tidied up."""
+
+    @dataclass
+    class Breaking(FakeStages):
+        @asynccontextmanager
+        async def open_sandbox(self, target: Target) -> AsyncGenerator[Sandbox]:
+            if when == "opening":
+                raise OSError("File name too long")
+            yield self
+            raise OSError("File name too long")
+
+    (tmp_path / "repo").mkdir()
+    repo = await new_repo(tmp_path / "repo", {"app.py": "x = 1\n"})
+    await commit(repo, {"app.py": "x = 2\n"}, branch="pr")
+    stages = Breaking([LOSS])
+    done, folder = await review(
+        repo,
+        "main",
+        "pr",
+        Reviewers(stages, stages, stages, stages.open_sandbox, "From a test."),
+        inline_cap=5,
+        new_folder=partial(RunFolder.create, tmp_path / "runs"),
+    )
+    assert lanes(done) == {"loss": Lane.ALERT}
+    assert (done.findings[0].proof is not None) == (when == "closing")
+    assert [status.stage for status in done.unfinished] == ["prove"]
+    assert "- **prove:** OSError: File name too long" in report(folder)

@@ -3,6 +3,7 @@
 import argparse
 import asyncio
 import io
+import signal
 import sys
 import tempfile
 from collections.abc import Sequence
@@ -12,15 +13,18 @@ from pathlib import Path
 from pydantic import ValidationError
 
 from review_bot import __version__, demo
-from review_bot.models import Review
-from review_bot.pipeline import Reviewers, review
+from review_bot.models import ProofResult, Review, StageStatus
+from review_bot.pipeline import Reviewers, prove_run, review
+from review_bot.ports import OpenSandbox
+from review_bot.proof.sandbox import DockerSandbox
 from review_bot.repo.git_repo import GitError, GitRepo
 from review_bot.repo.rules import RulesError
-from review_bot.run_folder import RunFolder
+from review_bot.report import plain
+from review_bot.run_folder import RunFolder, RunFolderError
 from review_bot.scripted import ScriptedStages, ScriptError, read_script
 from review_bot.settings import Settings
 
-FINISHED, UNFINISHED, CANT_START = 0, 1, 2
+FINISHED, UNFINISHED, CANT_START, STOPPED = 0, 1, 2, 130
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -35,14 +39,22 @@ def build_parser() -> argparse.ArgumentParser:
         "review",
         help="review one branch against another, with findings from a file",
         description="Checks, ranks and reports the findings in a file against a change in the "
-        "git repository you are in. Prints Markdown. Exit codes: 0 finished, whatever it found; "
-        "1 unfinished; 2 couldn't start.",
+        "git repository you are in. A test in the file that has no recorded result is run in a "
+        "locked Docker container, which installs the project there first. Prints Markdown. Exit "
+        "codes: 0 finished, whatever it found; 1 unfinished; 2 couldn't start.",
     )
     reviewing.add_argument("--base", required=True, metavar="REF", help="what it merges into")
     reviewing.add_argument("--head", required=True, metavar="REF", help="the change to review")
     reviewing.add_argument(
         "--findings", required=True, type=Path, metavar="FILE", help="findings as JSON"
     )
+    proving = commands.add_parser(
+        "prove",
+        help="run the tests in a run folder, in a locked Docker container",
+        description="Runs each test in the folder's tests.json on both versions of the code, in "
+        "the git repository you are in, and writes proofs.json. Exit codes as for review.",
+    )
+    proving.add_argument("--run", required=True, type=Path, metavar="FOLDER", help="a run folder")
     commands.add_parser(
         "demo",
         help="review a tiny made-up pull request, free and offline",
@@ -61,21 +73,39 @@ def format_settings_error(error: ValidationError) -> str:
     return "\n".join(["review-bot: these settings can't be used:", *lines])
 
 
+def open_docker(settings: Settings) -> OpenSandbox:
+    return partial(
+        DockerSandbox.open,
+        timeout_seconds=settings.proof_timeout_seconds,
+        runs=settings.proof_runs,
+    )
+
+
+def list_proofs(status: StageStatus, proofs: dict[str, ProofResult]) -> str:
+    lines = [f"{plain(id)}: {each.proof}. {plain(each.reason)}" for id, each in proofs.items()]
+    if not status.is_complete:
+        lines.append(f"Unfinished: {plain(status.reason or '')}")
+    return "\n".join(lines or ["There was no test to run."]) + "\n"
+
+
 async def run_review(
     settings: Settings, repo: GitRepo, base: str, head: str, findings: Path
 ) -> tuple[Review, str]:
     """Print the report to standard output, and where the files are to standard error."""
     text = await asyncio.to_thread(findings.read_text, encoding="utf-8")
-    stages = ScriptedStages(read_script(text))
+    stages = ScriptedStages(read_script(text), open_docker(settings))
     source = (
-        f"The findings, second checks and test results were read from {findings.name}: "
+        f"The findings and second checks were read from {findings.name}: no model was called. "
+        "Tests without a recorded result go to a locked container."
+        if stages.runs_tests
+        else f"The findings, second checks and test results were read from {findings.name}: "
         "no model was called and no test was run."
     )
     done, folder = await review(
         repo,
         base,
         head,
-        Reviewers(stages, stages, stages, stages, source),
+        Reviewers(stages, stages, stages, stages.open_sandbox, source),
         inline_cap=settings.inline_comment_cap,
         new_folder=partial(RunFolder.create, settings.runs_dir),
     )
@@ -106,18 +136,29 @@ def main(argv: Sequence[str] | None = None) -> int:
     if options.command is None:
         parser.print_help()
         return FINISHED
+    # A polite request to stop is treated like Ctrl-C, so that containers are stopped as well.
+    signal.signal(signal.SIGTERM, lambda *_: signal.raise_signal(signal.SIGINT))
     try:
         if options.command == "demo":
             done, report = asyncio.run(run_demo(settings))
+        elif options.command == "prove":
+            folder = RunFolder(options.run.absolute())
+            repo = GitRepo(Path.cwd())
+            status, proofs = asyncio.run(prove_run(repo, folder, open_docker(settings)))
+            print(list_proofs(status, proofs), end="")
+            return FINISHED if status.is_complete else UNFINISHED
         else:
             repo = GitRepo(Path.cwd())
             done, report = asyncio.run(
                 run_review(settings, repo, options.base, options.head, options.findings)
             )
+    except KeyboardInterrupt:
+        print("review-bot: stopped", file=sys.stderr)
+        return STOPPED
     except ScriptError as error:
         print(f"review-bot: the findings file can't be used:\n{error}", file=sys.stderr)
         return CANT_START
-    except (GitError, RulesError, OSError, UnicodeDecodeError) as error:
+    except (GitError, RulesError, RunFolderError, OSError, UnicodeDecodeError) as error:
         print(f"review-bot: {error}", file=sys.stderr)
         return CANT_START
     print(report, end="")

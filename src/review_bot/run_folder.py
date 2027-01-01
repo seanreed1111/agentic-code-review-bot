@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
-from pydantic import BaseModel, TypeAdapter
+from pydantic import BaseModel, TypeAdapter, ValidationError
 
 from review_bot.models import Model, RepoRules, StageStatus
 
@@ -27,6 +27,10 @@ class RunInfo(Model):
     rules: RepoRules
 
 
+class RunFolderError(Exception):
+    """The folder doesn't hold what a step needs."""
+
+
 @dataclass(frozen=True)
 class RunFolder:
     path: Path
@@ -38,6 +42,22 @@ class RunFolder:
         path = runs_dir / f"{stamp}-{head[:7]}-{secrets.token_hex(2)}"
         await asyncio.to_thread(path.mkdir, mode=0o700, parents=True)
         return cls(path)
+
+    async def read[T](self, name: str, kind: type[T]) -> T:
+        """Read a file that an earlier step left. It is checked like any other input."""
+        try:
+            content = await asyncio.to_thread((self.path / name).read_bytes)
+            return TypeAdapter(kind).validate_json(content)
+        except OSError as error:
+            raise RunFolderError(f"{self.path / name} can't be read: {error.strerror}") from error
+        except ValidationError as error:
+            raise RunFolderError(
+                f"{self.path / name} isn't what this version of the bot writes: "
+                f"{error.error_count()} problems"
+            ) from error
+
+    def has(self, name: str) -> bool:
+        return (self.path / name).exists()
 
     async def write_text(self, name: str, text: str) -> None:
         def write() -> None:

@@ -89,3 +89,11 @@ def test_defaults_of_a_review(home: Path, project: Path) -> None:
 def test_refuses_an_inline_limit_below_zero() -> None:
     with pytest.raises(ValidationError):
         Settings.model_validate({"inline_comment_cap": -1})
+
+
+def test_defaults_of_the_proofs() -> None:
+    settings = Settings.model_validate({})
+    assert (settings.proof_timeout_seconds, settings.proof_runs) == (60, 3)
+    for name in ("proof_timeout_seconds", "proof_runs"):
+        with pytest.raises(ValidationError):
+            Settings.model_validate({name: 0})

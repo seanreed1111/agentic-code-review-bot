@@ -1,13 +1,16 @@
 """Make small git repositories for the tests, and short forms of the models."""
 
 from pathlib import Path
+from textwrap import dedent
 
 from review_bot.demo import IDENTITY
 from review_bot.models import (
     Evidence,
+    Expectation,
     Finding,
     FindingDraft,
     Impact,
+    ProofTest,
     Reach,
     Ref,
     Verdict,
@@ -99,3 +102,42 @@ def answer(
     return Verification(
         verdict=verdict, impact=impact, reach=reach, reason=reason, evidence=evidence
     )
+
+
+def about(path: str, line: int, *, quote: str = "x") -> Finding:
+    """A finding at this line. The sandbox works out the symbol itself, so none is given."""
+    return Finding(
+        id="f1",
+        path=path,
+        line=line,
+        symbol=None,
+        claim="It breaks.",
+        trigger="Any call.",
+        impact=Impact.WRONG_RESULT,
+        reach=Reach.NORMAL_USE,
+        evidence=(cite(path, line, quote),),
+        location_is_confirmed=True,
+        is_outside_change=False,
+        merged_claims=(),
+    )
+
+
+SOURCE = Expectation(kind="docstring", evidence=cite("app.py", 1, "x"))
+
+
+def generated(
+    code: str,
+    *,
+    error: str = "AssertionError",
+    name: str = "test_it",
+    source: Expectation | None = SOURCE,
+) -> ProofTest:
+    return ProofTest(
+        code=dedent(code), test_name=name, expected_exception=error, expectation=source
+    )
+
+
+def line_of(text: str, part: str) -> int:
+    """The number of the one line that holds ``part``."""
+    (found,) = [number for number, line in enumerate(text.split("\n"), 1) if part in line]
+    return found

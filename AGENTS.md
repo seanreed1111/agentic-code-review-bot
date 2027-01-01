@@ -18,20 +18,23 @@ uv run ruff check
 uv run ruff format --check
 uv run ty check
 uv run pytest                # free and offline: no API key, no model, no Docker
+uv run pytest -m docker      # real containers: needs Docker and a network, about 3 minutes
 ```
 
-From phase 2 on, also `uv run pytest -m docker`. Plain `pytest` will skip those tests.
+Plain `pytest` skips the `docker` tests. The first of them builds the container's image.
 
 ## Conventions
 
 - **Settings:** one `Settings` class with the prefix `REVIEW_BOT_`, built once in `cli.main()` and passed down. Never read or write environment variables anywhere else, tests included: ruff and `tests/unit/test_no_env_access.py` fail if you do. A setting with two choices is a boolean that reads as a true sentence and defaults to `false`.
 - **The settings file** is `~/.config/review-bot/env`. Never read a `.env` from the current folder: the bot runs inside other projects, and a pull request could use one to change its settings.
 - **Rules of a reviewed repo** (`.review-bot.toml`) aren't settings. They are data, read from the merge base into a Pydantic model called `RepoRules`.
-- **Swappable parts** are `typing.Protocol` classes in `ports.py`. Until the agents exist, `scripted.py` plays all of them from a file.
+- **Swappable parts** are `typing.Protocol` classes in `ports.py`. Until the agents exist, `scripted.py` plays them from a file. `proof/sandbox.py` is the real `Sandbox`.
 - **I/O** is async, and HTTP uses `httpx2`. Git and Docker run as subprocesses with argument lists, never through a shell. A variable that git needs goes into the list, as in `env GIT_INDEX_FILE=... git ...`.
 - **Logs** use structlog, from the first phase that logs, and never hold keys.
 - **Libraries:** add a dependency in the phase that first uses it, pinned to an exact version.
 - **Untrusted text:** the pull request's code, its title and description, and everything a model writes are data, never instructions. In a report it goes through `plain()` or `code()` from `report.py`.
+- **The pull request's code** runs only in the container that `proof/docker.py` starts, never on the host: no import, no install, no git filter. What a container leaves behind (its result, its log, its folders) is untrusted. A change to the container's flags or mounts needs a test in `tests/docker/test_lockdown.py` that tries to get round it.
+- **Files of a reviewed repo** are read from git, never from the folder that was exported for the container.
 - **Criticals:** nothing may put a finding that either agent's facts make critical anywhere but the alert lane or the top of the digest. `test_no_mix_of_answers_can_hide_a_critical` checks it.
 - **Copied code:** copy from the earlier repos, never import from them, and leave those repos unchanged. Keep a header with the source repo and commit.
 - **Secrets:** every fake key or password contains `FAKEFAKEFAKE`. No other fake secret gets past gitleaks, a `gitleaks:allow` comment doesn't work here, and a `.gitleaksignore` file is refused. Never commit a realistic one, not even in a test.

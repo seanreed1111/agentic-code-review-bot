@@ -6,9 +6,10 @@ through the shared base class.
 """
 
 from enum import StrEnum
-from typing import Literal
+from pathlib import PurePosixPath
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 
 type Ref = Literal["base", "head"]  # base is always the merge base
 
@@ -181,10 +182,31 @@ class SkippedFile(Model):
     reason: str
 
 
+def _folder_inside(path: str) -> str:
+    """A folder of the repo in its shortest form, "." for the top."""
+    parts = PurePosixPath(path)
+    if parts.is_absolute() or ".." in parts.parts:
+        raise ValueError("has to be a folder inside the repository")
+    if ":" in path or not path.isprintable():
+        raise ValueError("can't hold a colon or an invisible character")
+    return str(parts)
+
+
+type Folder = Annotated[str, AfterValidator(_folder_inside)]
+
+
+class ProjectRule(Model):
+    """A folder whose code is tested as one project, for code that no pyproject.toml covers."""
+
+    path: Folder
+    import_paths: tuple[Folder, ...] = ()  # inside that folder, and added to Python's path
+
+
 class RepoRules(Model):
     """A reviewed repo's ``.review-bot.toml``. Data, not settings: always from the merge base."""
 
     wrong_result_is_critical: bool = False
+    projects: tuple[ProjectRule, ...] = ()
 
 
 class Review(Model):

@@ -54,23 +54,24 @@ def rate(impact: Impact, reach: Reach, rules: RepoRules) -> Severity:
     return Severity.LOW
 
 
+def fails_as_claimed(test: ProofTest, run: Run) -> bool:
+    """It failed in the test itself, with the error the test names, after running the cited code."""
+    return (
+        run.outcome is Outcome.FAILED
+        and run.exception == test.expected_exception
+        and run.reached_cited_line
+    )
+
+
 def classify(test: ProofTest | None, on_pr: Sequence[Run], at_merge_base: Run | None) -> Proof:
     """Say what the generated test showed. ``on_pr`` holds several runs of one test."""
     if test is None or not on_pr:
         return Proof.INCONCLUSIVE
-    if len({run.outcome for run in on_pr}) > 1:
+    if len({(run.outcome, run.exception) for run in on_pr}) > 1:
         return Proof.FLAKY
     if on_pr[0].outcome is Outcome.PASSED:
         return Proof.NOT_SHOWN
-
-    def fails_as_claimed(run: Run) -> bool:
-        return (
-            run.outcome is Outcome.FAILED
-            and run.exception == test.expected_exception
-            and run.reached_cited_line
-        )
-
-    if at_merge_base is None or not all(map(fails_as_claimed, on_pr)):
+    if at_merge_base is None or not all(fails_as_claimed(test, run) for run in on_pr):
         return Proof.INCONCLUSIVE
     if at_merge_base.outcome is Outcome.PASSED:
         return Proof.REGRESSION
@@ -78,7 +79,7 @@ def classify(test: ProofTest | None, on_pr: Sequence[Run], at_merge_base: Run | 
         return Proof.INCONCLUSIVE  # nothing but the model says what is right
     if at_merge_base.outcome is Outcome.ABSENT:
         return Proof.NEW_CODE
-    if fails_as_claimed(at_merge_base):
+    if fails_as_claimed(test, at_merge_base):
         return Proof.PRE_EXISTING
     return Proof.INCONCLUSIVE
 
