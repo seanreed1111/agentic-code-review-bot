@@ -1,0 +1,115 @@
+diff --git a/src/drug_rag/index/ingest.py b/src/drug_rag/index/ingest.py
+index e70f50c..feec884 100644
+--- a/src/drug_rag/index/ingest.py
++++ b/src/drug_rag/index/ingest.py
+@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
+ import structlog
+ 
+ from drug_rag.index.embed import Embedder
+-from drug_rag.index.store import VectorStore
++from drug_rag.index.store import VectorStore, text_sha256
+ from drug_rag.parse.chunk import Chunk, chunk_label
+ from drug_rag.parse.spl import parse_spl
+ from drug_rag.settings import Settings
+@@ -99,12 +99,15 @@ async def ingest(
+     for entry in _entries(catalog, manifest, only):
+         chunks = chunks_for(entry, settings)
+         set_id = str(entry.set_id)
+-        if store.chunk_ids(set_id, entry.version) == {c.id for c in chunks}:
++        wanted = {c.id: text_sha256(c.text) for c in chunks}
++        indexed = store.fingerprints(set_id, entry.version)
++        if indexed == wanted:
+             report.skipped.append(entry.slug)
+             log.info("label_unchanged", slug=entry.slug, chunks=len(chunks))
+         else:
+             vectors = await embedder.embed_documents([c.text for c in chunks])
+             store.upsert(chunks, vectors)
++            store.delete_ids(sorted(indexed.keys() - wanted.keys()))
+             report.embedded[entry.slug] = len(chunks)
+             log.info("label_indexed", slug=entry.slug, chunks=len(chunks))
+         store.delete_other_versions(set_id, entry.version)
+diff --git a/src/drug_rag/index/store.py b/src/drug_rag/index/store.py
+index 1313ee0..bd0dc8e 100644
+--- a/src/drug_rag/index/store.py
++++ b/src/drug_rag/index/store.py
+@@ -6,6 +6,7 @@ with a different model fails loudly instead of returning nonsense.
+ 
+ from __future__ import annotations
+ 
++import hashlib
+ from collections import Counter
+ from collections.abc import Mapping, Sequence
+ from dataclasses import dataclass
+@@ -47,12 +48,14 @@ class StoreInfo:
+ 
+ 
+ class VectorStore(Protocol):
+-    def chunk_ids(self, set_id: str, version: int) -> set[str]: ...
++    def fingerprints(self, set_id: str, version: int) -> dict[str, str]: ...
+ 
+     def upsert(
+         self, chunks: Sequence[Chunk], embeddings: Sequence[Sequence[float]]
+     ) -> None: ...
+ 
++    def delete_ids(self, ids: Sequence[str]) -> None: ...
++
+     def delete_other_versions(self, set_id: str, version: int) -> None: ...
+ 
+     def delete_slugs_except(self, keep: set[str]) -> None: ...
+@@ -64,8 +67,19 @@ class VectorStore(Protocol):
+     def info(self) -> StoreInfo: ...
+ 
+ 
+-def _flat(meta: ChunkMetadata) -> dict[str, str | int | bool]:
+-    return {k: v for k, v in meta.model_dump(mode="json").items() if v is not None}
++TEXT_SHA256 = "text_sha256"
++
++
++def text_sha256(text: str) -> str:
++    return hashlib.sha256(text.encode()).hexdigest()
++
++
++def _flat(chunk: Chunk) -> dict[str, str | int | bool]:
++    flat: dict[str, str | int | bool] = {
++        k: v for k, v in chunk.metadata.model_dump(mode="json").items() if v is not None
++    }
++    flat[TEXT_SHA256] = text_sha256(chunk.text)
++    return flat
+ 
+ 
+ class ChromaStore:
+@@ -117,11 +131,16 @@ class ChromaStore:
+                 f"collection stores {stored}-dimension vectors, got {dimension}"
+             )
+ 
+-    def chunk_ids(self, set_id: str, version: int) -> set[str]:
++    def fingerprints(self, set_id: str, version: int) -> dict[str, str]:
+         got = self._collection.get(
+-            where={"$and": [{"set_id": set_id}, {"version": version}]}, include=[]
++            where={"$and": [{"set_id": set_id}, {"version": version}]},
++            include=["metadatas"],
+         )
+-        return set(got["ids"])
++        metas: Sequence[Mapping[str, Any]] = got["metadatas"] or []
++        return {
++            i: str(m.get(TEXT_SHA256, ""))
++            for i, m in zip(got["ids"], metas, strict=True)
++        }
+ 
+     def upsert(
+         self, chunks: Sequence[Chunk], embeddings: Sequence[Sequence[float]]
+@@ -138,9 +157,13 @@ class ChromaStore:
+             ids=[c.id for c in chunks],
+             embeddings=[list(e) for e in embeddings],
+             documents=[c.text for c in chunks],
+-            metadatas=[_flat(c.metadata) for c in chunks],
++            metadatas=[_flat(c) for c in chunks],
+         )
+ 
++    def delete_ids(self, ids: Sequence[str]) -> None:
++        if ids:
++            self._collection.delete(ids=list(ids))
++
+     def delete_other_versions(self, set_id: str, version: int) -> None:
+         self._collection.delete(
+             where={"$and": [{"set_id": set_id}, {"version": {"$ne": version}}]}

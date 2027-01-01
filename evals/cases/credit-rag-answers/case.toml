@@ -1,0 +1,6 @@
+repo = "seanreed1111/credit-agreement-rag"
+commit = "57a155b71fc5f9c90aa1932d7dff3664ba904f75"
+kind = "clean"
+half = "tune"
+title = "Phase 5: Claude answerer with chunk citations and cra ask"
+description = "ClaudeAnswerer sends the top chunks as tagged excerpts and returns a validated Answer with chunk-id citations or not_in_documents. Citations outside the retrieved set are dropped and counted. A refusal that remains after the fallback is recorded. Tests use a fake client, so CI never calls Claude."

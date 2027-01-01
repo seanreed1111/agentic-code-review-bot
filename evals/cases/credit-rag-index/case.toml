@@ -1,0 +1,6 @@
+repo = "seanreed1111/credit-agreement-rag"
+commit = "9ec0d75f78498b6b2b453f858488fc749938b900"
+kind = "clean"
+half = "held_back"
+title = "Phase 4: local embeddings, numpy vector store and cra index"
+description = "FastEmbedEmbedder runs nomic-embed-text-v1.5 on CPU in a worker thread. NumpyVectorStore searches normalized vectors by dot product and persists to data/index/ with a meta file that must match the current settings. cra index parses, chunks, embeds and saves."

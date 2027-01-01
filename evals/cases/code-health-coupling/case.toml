@@ -1,0 +1,14 @@
+repo = "seanreed1111/claude-plugins-for-python-devs"
+commit = "d01b0a1c020f0767db8916f4f185cda6de557651"
+kind = "real_bug"
+half = "tune"
+title = "Pass the path to the coupling report as it is"
+description = "The report compares paths as git prints them, so the path goes in without a helper."
+leaves_out = ["plugins/code-health/docs/*"]
+
+[expected]
+path = "plugins/code-health/server/src/codehealth/analysis.py"
+symbol = "CodeHealth.coupling"
+impact = "wrong_result"
+reach = "edge_case"
+bug = "A path such as ./src/a.py matches no file here, though a review takes it. The report comes back empty, as if the file changed with no other, and nothing says that the path wasn't found."

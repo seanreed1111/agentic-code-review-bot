@@ -1,0 +1,12 @@
+diff --git a/posts/05-serve-many-users/src/dep_doctor/options.py b/posts/05-serve-many-users/src/dep_doctor/options.py
+index 22e5993..6986ac6 100644
+--- a/posts/05-serve-many-users/src/dep_doctor/options.py
++++ b/posts/05-serve-many-users/src/dep_doctor/options.py
+@@ -49,6 +49,7 @@ def build_options(
+         # "/clear" is a command.
+         verbatim_prompts=True,
+         include_partial_messages=True,  # text as it is written
++        max_buffer_size=32 * 1024 * 1024,
+         # Nothing from the machine this runs on.
+         setting_sources=[],
+         strict_mcp_config=True,

@@ -48,8 +48,12 @@ markers = ["docker: needs Docker and a network. Run these with `uv run pytest -m
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 
+[tool.ty.src]
+exclude = ["evals/cases"] # they import the code of other repos
+
 [tool.ruff]
 line-length = 100
+extend-exclude = ["evals/cases"] # tests that belong to other repos, in those repos' style
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "SIM", "ASYNC", "RUF", "TID"]

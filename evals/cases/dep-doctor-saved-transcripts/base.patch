@@ -1,0 +1,17 @@
+diff --git a/posts/05-serve-many-users/src/dep_doctor/transcripts.py b/posts/05-serve-many-users/src/dep_doctor/transcripts.py
+index 120f2c9..2b5f21b 100644
+--- a/posts/05-serve-many-users/src/dep_doctor/transcripts.py
++++ b/posts/05-serve-many-users/src/dep_doctor/transcripts.py
+@@ -29,7 +29,11 @@ class SqliteSessionStore:
+ 
+     async def append(self, key: SessionKey, entries: list[SessionStoreEntry]) -> None:
+         # The SDK repeats a batch that failed. The unique index drops what is there already.
+-        rows = [(*self._where(key), entry.get("uuid"), json.dumps(entry)) for entry in entries]
++        rows = [
++            (*self._where(key), entry.get("uuid"), json.dumps(entry))
++            for entry in entries
++            if entry["type"] != "cost-state"
++        ]
+         await self._database.run(
+             lambda connection: connection.executemany(
+                 "INSERT INTO transcript (owner, session_id, project_key, subpath, uuid, entry)"

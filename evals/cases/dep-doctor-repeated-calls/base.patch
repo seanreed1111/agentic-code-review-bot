@@ -1,0 +1,24 @@
+diff --git a/posts/06-failure-modes/src/dep_doctor/guards.py b/posts/06-failure-modes/src/dep_doctor/guards.py
+index 5505aaf..9832b41 100644
+--- a/posts/06-failure-modes/src/dep_doctor/guards.py
++++ b/posts/06-failure-modes/src/dep_doctor/guards.py
+@@ -54,7 +54,7 @@ class Guards:
+         self._job = job
+         self._active = active
+         self._max_tries = max_tries
+-        self._calls: Counter[tuple[str, ...]] = Counter()
++        self._calls: Counter[tuple[object, ...]] = Counter()
+         self._refused_repeats = 0
+         self._reminders = 0
+         self._has_report = False
+@@ -98,7 +98,9 @@ class Guards:
+ 
+     def _check_repeat(self, name: str, tool_input: dict[str, Any]) -> HookJSONOutput | None:
+         """The same call on the same version of the files gives the same answer."""
+-        key = (name, json.dumps(tool_input, sort_keys=True), self._job.workspace.state())
++        job, call = self._job, json.dumps(tool_input, sort_keys=True)
++        situation = (job.workspace.state(), job.brief.may_edit_code, not job.before_review())
++        key = (name, call, situation)
+         self._calls[key] += 1
+         if self._calls[key] <= 2:  # twice is fine: the first answer may be far back by now
+             return None

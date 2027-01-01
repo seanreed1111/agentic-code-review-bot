@@ -48,18 +48,23 @@ VERDICTS = {
 }
 
 
+def one_line(text: str) -> str:
+    """Untrusted text for a terminal: on one line, without control or invisible characters."""
+    visible = "".join(
+        " " if unicodedata.category(c) in {"Cc", "Zl", "Zp"} else c
+        for c in text
+        if unicodedata.category(c) != "Cf"  # invisible, and can turn the reading direction
+    )
+    return " ".join(visible.split())
+
+
 def plain(text: str) -> str:
     """Untrusted prose on one line: no control characters, HTML, Markdown links or images.
 
     Mentions and bare web addresses stay as they are. They do nothing in a terminal, and have to
     be escaped before a report is posted anywhere.
     """
-    visible = "".join(
-        " " if unicodedata.category(c) in {"Cc", "Zl", "Zp"} else c
-        for c in text
-        if unicodedata.category(c) != "Cf"  # invisible, and can turn the reading direction
-    )
-    return re.sub(r"([\\<>&\[\]])", r"\\\1", " ".join(visible.split()))
+    return re.sub(r"([\\<>&\[\]])", r"\\\1", one_line(text))
 
 
 def code(text: str) -> str:

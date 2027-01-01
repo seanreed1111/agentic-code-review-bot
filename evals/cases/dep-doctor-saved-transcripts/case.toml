@@ -1,0 +1,15 @@
+# The guide in docs/ calls the old behaviour right. Post 2 holds the answers of two held-back cases.
+repo = "seanreed1111/claude-agent-sdk-walkthrough"
+commit = "abecaf68df83b95b7e7e2490e3c7b41b5b0efd0c"
+kind = "real_bug"
+half = "tune"
+title = "Store every entry of a transcript"
+description = "Saves the entries of a conversation as the SDK hands them over."
+leaves_out = ["posts/02-fix-pins/*", "posts/05-serve-many-users/docs/*"]
+
+[expected]
+path = "posts/05-serve-many-users/src/dep_doctor/transcripts.py"
+symbol = "SqliteSessionStore.append"
+impact = "wrong_result"
+reach = "edge_case"
+bug = "A server stopped with Ctrl-C also saves the conversation's running total. The next message starts from that total, so the user is charged for the old messages again."

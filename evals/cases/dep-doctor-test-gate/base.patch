@@ -1,0 +1,43 @@
+diff --git a/posts/02-fix-pins/src/dep_doctor/gate.py b/posts/02-fix-pins/src/dep_doctor/gate.py
+index 90f41cf..3ce9a1f 100644
+--- a/posts/02-fix-pins/src/dep_doctor/gate.py
++++ b/posts/02-fix-pins/src/dep_doctor/gate.py
+@@ -27,21 +27,25 @@ class Gate:
+ 
+     async def check(self) -> CheckResult:
+         """The test result for the file as it is on disk now."""
+-        digest = self._digest()
+-        result = self._results.get(digest)
+-        if result is None:
+-            try:
+-                result = await self._checks.run_tests(self._project_dir)
+-            except Exception as exc:
+-                # Not knowing counts as failing. This can't be left to the hook's
+-                # on_failure option, because Stop hooks ignore it.
+-                result = CheckResult(False, f"the tests could not be run: {exc}")
+-            if self._digest() == digest:
+-                self._results[digest] = result
+-            else:  # someone saved the file meanwhile, so we don't know what was tested
+-                result = CheckResult(False, "pyproject.toml changed while the tests ran")
++        try:
++            result = await self._check()
++        except Exception as exc:
++            # Not knowing counts as failing. This can't be left to the hook's
++            # on_failure option, because Stop hooks ignore it.
++            result = CheckResult(False, f"the tests could not be run: {exc}")
+         self._log.output = result.output
+         return result
+ 
++    async def _check(self) -> CheckResult:
++        digest = self._digest()
++        if digest in self._results:
++            return self._results[digest]
++        result = await self._checks.run_tests(self._project_dir)
++        if self._digest() == digest:
++            self._results[digest] = result
++        else:  # someone saved the file meanwhile, so we don't know what was tested
++            result = CheckResult(False, "pyproject.toml changed while the tests ran")
++        return result
++
+     def _digest(self) -> str:
+         return hashlib.sha256((self._project_dir / "pyproject.toml").read_bytes()).hexdigest()

@@ -1,0 +1,13 @@
+diff --git a/src/dep_doctor/permissions.py b/src/dep_doctor/permissions.py
+index 71079bc..adbfdaf 100644
+--- a/src/dep_doctor/permissions.py
++++ b/src/dep_doctor/permissions.py
+@@ -34,6 +34,8 @@ def _is_secret(name: str) -> bool:
+ 
+ 
+ def _inside(project_dir: Path, candidate: str) -> bool:
++    if candidate.startswith("~") or candidate != candidate.strip():
++        return False
+     root = project_dir.resolve()
+     path = Path(candidate)
+     resolved = (path if path.is_absolute() else root / path).resolve()

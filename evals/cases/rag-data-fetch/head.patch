@@ -1,0 +1,12 @@
+diff --git a/src/rag_source_datasets/fetch.py b/src/rag_source_datasets/fetch.py
+index c66087f..3a0bf72 100644
+--- a/src/rag_source_datasets/fetch.py
++++ b/src/rag_source_datasets/fetch.py
+@@ -110,6 +110,7 @@ async def fetch_dataset(
+ ) -> int:
+     """Copy, download, record checksums. Returns how many downloads failed."""
+     target = to / name
++    shutil.rmtree(target, ignore_errors=True)
+     checked = copy_committed(dataset_folder(data_root, name), target, part)
+     print(f"{name}: {checked} files copied, all match their recorded checksums")
+     if not dataset.may_republish and part is not Part.EVALS:

@@ -1,0 +1,18 @@
+repo = "seanreed1111/rag-drug-prescribing-info"
+commit = "b4f6e9099382d7b908bf2ce9383b82b34f65e536"
+kind = "real_bug"
+half = "tune"
+title = "Skip labels by their chunk ids"
+description = "Before it embeds a label, ingest asks the store which chunks it has and skips the label if they are all there."
+
+[expected]
+path = "src/drug_rag/index/ingest.py"
+symbol = "ingest"
+impact = "wrong_result"
+reach = "edge_case"
+bug = "A label whose text changed while its chunk ids stayed the same, as after a change to the parser, is skipped. Search then goes on answering from the old text."
+
+[[other_bugs]]
+path = "src/drug_rag/index/ingest.py"
+symbol = "ingest"
+bug = "When a label is parsed into fewer chunks than before, the ones left over stay in the index, and the label is embedded again on every run. The same fix took care of it."

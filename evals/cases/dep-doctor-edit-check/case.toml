@@ -1,0 +1,13 @@
+repo = "seanreed1111/claude-agent-sdk-walkthrough"
+commit = "6fe350ade98847be97e271166896e2b894c143a2"
+kind = "real_bug"
+half = "held_back"
+title = "Match an edit against the file as it is"
+description = "Looks for old_string in the decoded text directly."
+
+[expected]
+path = "posts/06-failure-modes/src/dep_doctor/guards.py"
+symbol = "Guards._check_edit"
+impact = "wrong_result"
+reach = "edge_case"
+bug = "The agent writes its edits with plain line ends. In a file with Windows line ends, every edit whose old_string has more than one line is refused as not matching."

@@ -1,0 +1,63 @@
+diff --git a/reference/src/keyless_rag/indexer.py b/reference/src/keyless_rag/indexer.py
+index 4d68dac..e5f31cc 100644
+--- a/reference/src/keyless_rag/indexer.py
++++ b/reference/src/keyless_rag/indexer.py
+@@ -8,12 +8,15 @@ before anything is embedded, so a wrong labels.toml fails fast.
+ 
+ from __future__ import annotations
+ 
++import asyncio
+ import logging
+ import time
+ from collections.abc import Sequence
+ from dataclasses import dataclass, field
+ from typing import Protocol
+ 
++import httpx2
++
+ from keyless_rag.labels import LabelSpec
+ from keyless_rag.parse.chunk import chunk_label
+ from keyless_rag.parse.spl import ParsedLabel, parse_spl
+@@ -75,13 +78,29 @@ def _check(spec: LabelSpec, label: ParsedLabel) -> list[str]:
+     return problems
+ 
+ 
++async def _embed_batch(
++    embedder: Embedder, settings: Settings, texts: list[str]
++) -> list[list[float]]:
++    for attempt in range(1, settings.embed_retries + 1):
++        try:
++            return await embedder.embed(settings.embed_model, texts)
++        except (httpx2.TimeoutException, httpx2.TransportError) as exc:
++            if attempt == settings.embed_retries:
++                raise IndexBuildError(
++                    f"embedding failed {attempt} times: {type(exc).__name__}"
++                ) from exc
++            log.warning("embedding request failed (%s), retrying", type(exc).__name__)
++            await asyncio.sleep(2 * attempt)
++    raise AssertionError("unreachable")
++
++
+ async def _embed_all(
+     embedder: Embedder, settings: Settings, texts: list[str]
+ ) -> list[list[float]]:
+     vectors: list[list[float]] = []
+     size = settings.embed_batch_size
+     for start in range(0, len(texts), size):
+-        batch = await embedder.embed(settings.embed_model, texts[start : start + size])
++        batch = await _embed_batch(embedder, settings, texts[start : start + size])
+         for vector in batch:
+             if len(vector) != settings.embed_dimensions:
+                 raise IndexBuildError(
+diff --git a/reference/src/keyless_rag/settings.py b/reference/src/keyless_rag/settings.py
+index 572b223..4cbeaef 100644
+--- a/reference/src/keyless_rag/settings.py
++++ b/reference/src/keyless_rag/settings.py
+@@ -26,6 +26,7 @@ class Settings(BaseSettings):
+     embed_model: str = "qwen3-embedding:0.6b"
+     embed_dimensions: int = 1024
+     embed_batch_size: int = 16
++    embed_retries: int = 3
+     max_chunk_tokens: int = 800
+ 
+     # Which VectorStore adapter to use. "memory" keeps everything in this process and

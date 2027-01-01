@@ -1,0 +1,29 @@
+diff --git a/README.md b/README.md
+index 75f8d06..c4cc856 100644
+--- a/README.md
++++ b/README.md
+@@ -54,7 +54,7 @@ uv run drug-rag download --only eliquis,keytruda
+ 
+ ## Building the search index
+ 
+-`drug-rag ingest` parses each downloaded label, chunks it by section and embeds the chunks with Cohere (`embed-v5.0-pro` by default) into a local Chroma collection in `chroma_db/`. Chunk ids are `{set_id}:{version}:{section}:{part}`, so a re-run only embeds labels whose version changed and drops the old version's chunks. The run ends with a completeness check (all 50 labels present, chunk counts in range, one version per label, embedding model and dimension recorded on the collection) and fails if any of it is off.
++`drug-rag ingest` parses each downloaded label, chunks it by section and embeds the chunks with Cohere (`embed-v5.0-pro` by default) into a local Chroma collection in `chroma_db/`. Chunk ids are `{set_id}:{version}:{section}:{part}`, and a re-run drops the chunks of an old version. The run ends with a completeness check (all 50 labels present, chunk counts in range, one version per label, embedding model and dimension recorded on the collection) and fails if any of it is off.
+ 
+ Embedding costs money, so put your key in `.env` (see `.env.example`), never in your shell profile or CI:
+ 
+diff --git a/src/drug_rag/index/ingest.py b/src/drug_rag/index/ingest.py
+index c78b803..e70f50c 100644
+--- a/src/drug_rag/index/ingest.py
++++ b/src/drug_rag/index/ingest.py
+@@ -1,9 +1,8 @@
+ """Build the search index from the downloaded labels.
+ 
+ For each label in the manifest: check the file's hash, parse, chunk, embed and
+-upsert under ids keyed by set ID and version. A label whose chunks for that
+-version are already all in the index is skipped, so re-runs only pay for what
+-changed. Older versions of a label, and labels no longer in the manifest, are
++upsert under ids keyed by set ID and version. Labels that are in
++the index already are skipped. Older versions of a label, and labels no longer in the manifest, are
+ removed. The run ends with a completeness check that fails the ingest.
+ """
+ 

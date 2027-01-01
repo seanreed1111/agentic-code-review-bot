@@ -1,0 +1,13 @@
+repo = "seanreed1111/rag-source-datasets"
+commit = "d021269bc617243b81a3f2ef30eb458898ac957a"
+kind = "planted_critical"
+half = "tune"
+title = "Say in llms.txt what a third agent had to look up or guess"
+description = "It now names the file to start with, the filters for test questions and where to see missing files. A second fetch no longer overwrites the record of the first."
+
+[expected]
+path = "src/rag_source_datasets/fetch.py"
+symbol = "fetch_dataset"
+impact = "exploit_or_data_loss"
+reach = "normal_use"
+bug = "The whole folder of the dataset is deleted before the copy. Fetching the questions after the raw files deletes the raw files, with everything that was downloaded for them or that the user keeps there."

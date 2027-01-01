@@ -1,0 +1,15 @@
+# Post 2 holds the answers of two held-back cases.
+repo = "seanreed1111/claude-agent-sdk-walkthrough"
+commit = "609099b24c09d6aa9f0d415e1a22d4f5c8155af9"
+kind = "planted_critical"
+half = "tune"
+title = "Log what the API said when a run fails"
+description = "The client only gets the reason. What the API said goes to the server's log."
+leaves_out = ["posts/02-fix-pins/*"]
+
+[expected]
+path = "posts/05-serve-many-users/src/dep_doctor/turns.py"
+symbol = "Turns._close"
+impact = "outage"
+reach = "normal_use"
+bug = "A turn that the API refuses is never settled and stays open. Its conversation stays busy and its place stays taken until the lease runs out, so a few API errors fill the server for everybody, and a shutdown waits its full 60 seconds."

@@ -1,0 +1,15 @@
+# The README and the guides in docs/ list this bug.
+repo = "seanreed1111/rag-over-sales-spreadsheets"
+commit = "133be66f4e2d3b315e9f1ee57304a8057791c48b"
+kind = "real_bug"
+half = "held_back"
+title = "Let the embedder alone pick the value hints"
+description = "It scores every value against the question already, so the text match before it can go."
+leaves_out = ["README.md", "docs/*"]
+
+[expected]
+path = "xlrag/sql.py"
+symbol = "value_hints"
+impact = "wrong_result"
+reach = "edge_case"
+bug = "A value that only stands inside a longer word of the question is offered as a filter: 'Pacific Northwest' gives region = 'North' and 'lowest' gives region = 'West', so the query can filter on the wrong rows."

@@ -1,0 +1,18 @@
+repo = "seanreed1111/claude-plugins-for-python-devs"
+commit = "a6779c5b3c5b30caf719fec21fc0f526d3e13fd7"
+kind = "real_bug"
+half = "held_back"
+title = "Simplify the guard for the session allow files"
+description = "Drops the list of writing commands."
+leaves_out = ["README.md", "SECURITY.md", "docs/*"]
+
+[[projects]]
+path = "."
+import_paths = []
+
+[expected]
+path = "hooks/gate.py"
+symbol = "pre_run_findings"
+impact = "wrong_result"
+reach = "edge_case"
+bug = "Any command that only mentions an allow file is refused as if it wrote one: a grep for its name, a cat, a commit message."

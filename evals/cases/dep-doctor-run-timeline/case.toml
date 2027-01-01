@@ -1,0 +1,11 @@
+repo = "seanreed1111/claude-agent-sdk-walkthrough"
+commit = "67dad3874f6ae581ab5b54b082735524b1278a5a"
+kind = "clean"
+half = "held_back"
+title = "Post 7: name every step that a finding rests on, and say more about runs that broke off"
+description = "runs show prints a line for a finished call when it changed files or a finding rests on it. The text for a run that was cut off no longer claims that it was killed."
+
+[[other_bugs]]
+path = "posts/07-record-and-replay/src/dep_doctor/again.py"
+symbol = "ReplayRunner.run"
+bug = "Only three cloud providers are switched off for a replay. With another one set in the shell, the CLI goes past the replay server and costs money. The bug was there before."

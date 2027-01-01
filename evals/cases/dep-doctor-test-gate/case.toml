@@ -1,0 +1,18 @@
+repo = "seanreed1111/claude-agent-sdk-walkthrough"
+commit = "636a611e436e2b5b753957d2b5337716064da9eb"
+kind = "real_bug"
+half = "held_back"
+title = "Make the gate one method"
+description = "check() does its own bookkeeping now, so the helper is gone."
+
+[expected]
+path = "posts/02-fix-pins/src/dep_doctor/gate.py"
+symbol = "Gate.check"
+impact = "wrong_result"
+reach = "edge_case"
+bug = "Reading pyproject.toml is outside the try now. When the file is missing or unreadable, check() raises inside the Stop hook, and the agent may finish as if the tests had passed."
+
+[[other_bugs]]
+path = "posts/02-fix-pins/src/dep_doctor/gate.py"
+symbol = "Gate.check"
+bug = "A run of the tests that broke off is stored as the result for this version of the file, so the gate never tries again."

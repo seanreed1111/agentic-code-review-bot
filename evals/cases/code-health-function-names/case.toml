@@ -1,0 +1,14 @@
+repo = "seanreed1111/claude-plugins-for-python-devs"
+commit = "d01b0a1c020f0767db8916f4f185cda6de557651"
+kind = "real_bug"
+half = "tune"
+title = "Show plain function names in the report"
+description = "A function's name in the report is its class and its own name, and nothing else."
+leaves_out = ["plugins/code-health/docs/*"]
+
+[expected]
+path = "plugins/code-health/server/src/codehealth/analyzer.py"
+symbol = "_Collector._visit_fn"
+impact = "wrong_result"
+reach = "edge_case"
+bug = "A property's getter and setter get the same name. The comparison of two versions matches problems by name, so a new one in the getter is taken for the old one in the setter and isn't named in the report."

@@ -1,0 +1,38 @@
+diff --git a/plugins/code-health/server/src/codehealth/globs.py b/plugins/code-health/server/src/codehealth/globs.py
+index 65eed5f..653652e 100644
+--- a/plugins/code-health/server/src/codehealth/globs.py
++++ b/plugins/code-health/server/src/codehealth/globs.py
+@@ -6,6 +6,23 @@ import re
+ from functools import lru_cache
+ 
+ 
++def _class_end(pattern: str, start: int) -> int:
++    i = start + 1
++    if i < len(pattern) and pattern[i] == "!":
++        i += 1
++    if i < len(pattern) and pattern[i] == "]":
++        i += 1
++    return pattern.find("]", i)
++
++
++def _class(body: str) -> str:
++    negate = body.startswith("!")
++    if negate:
++        body = body[1:]
++    chars = body.replace("\\", "\\\\").replace("^", "\\^").replace("[", "\\[").replace("]", "\\]")
++    return f"[^/{chars}]" if negate else f"(?!/)[{chars}]"
++
++
+ @lru_cache(maxsize=256)
+ def _compile(pattern: str) -> re.Pattern[str]:
+     out: list[str] = []
+@@ -23,6 +40,9 @@ def _compile(pattern: str) -> re.Pattern[str]:
+         elif pattern[i] == "?":
+             out.append("[^/]")
+             i += 1
++        elif pattern[i] == "[" and (end := _class_end(pattern, i)) != -1:
++            out.append(_class(pattern[i + 1 : end]))
++            i = end + 1
+         else:
+             out.append(re.escape(pattern[i]))
+             i += 1

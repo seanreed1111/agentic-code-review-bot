@@ -13,18 +13,28 @@ from pathlib import Path
 from pydantic import ValidationError
 
 from review_bot import __version__, demo
+from review_bot.evaluation.build import CHANGE, MAIN, Builder
+from review_bot.evaluation.cases import (
+    Case,
+    CaseError,
+    cases_folder,
+    problems_between_halves,
+    read_cases,
+)
+from review_bot.evaluation.check import Checked, check_cases, summary
 from review_bot.models import ProofResult, Review, StageStatus
 from review_bot.pipeline import Reviewers, prove_run, review
 from review_bot.ports import OpenSandbox
 from review_bot.proof.sandbox import DockerSandbox
 from review_bot.repo.git_repo import GitError, GitRepo
 from review_bot.repo.rules import RulesError
-from review_bot.report import plain
+from review_bot.report import one_line, plain
 from review_bot.run_folder import RunFolder, RunFolderError
 from review_bot.scripted import ScriptedStages, ScriptError, read_script
 from review_bot.settings import Settings
 
 FINISHED, UNFINISHED, CANT_START, STOPPED = 0, 1, 2, 130
+LOG_LINES = 30
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -61,7 +71,38 @@ def build_parser() -> argparse.ArgumentParser:
         description="Reviews the made-up pull request in examples/pages/. It calls no model and "
         "runs no test: every answer is read from a file.",
     )
+    add_eval_commands(commands.add_parser("eval", help="build and check the test set"))
     return parser
+
+
+def add_eval_commands(parser: argparse.ArgumentParser) -> None:
+    parser.description = (
+        "The test set: known bugs and harmless changes from public repos, to measure the bot on. "
+        "The cases are in evals/cases/, in a clone of this repo. Neither command calls a model."
+    )
+    commands = parser.add_subparsers(dest="eval_command", metavar="COMMAND", required=True)
+    building = commands.add_parser(
+        "build",
+        help="make a small git repo for each case",
+        description="Fetches the source commits from GitHub and makes a git repo for each case, "
+        f"with the code before the change on {MAIN!r} and the change on {CHANGE!r}.",
+    )
+    building.add_argument("--to", required=True, type=Path, metavar="FOLDER", help="a new folder")
+    checking = commands.add_parser(
+        "check",
+        help="check that each bug shows in its hidden tests",
+        description="Builds the cases and runs the hidden tests of each bug in a locked Docker "
+        "container: they have to pass before the change and fail on it. Also looks for words of a "
+        "fix in its case. Exit codes: 0 all can be used, 1 some can't, 2 couldn't start.",
+    )
+    for command in (building, checking):
+        command.add_argument(
+            "--case",
+            action="append",
+            default=[],
+            metavar="NAME",
+            help="only this case. Can be given more than once",
+        )
 
 
 def format_settings_error(error: ValidationError) -> str:
@@ -122,6 +163,48 @@ async def run_demo(settings: Settings) -> tuple[Review, str]:
     return done, f"{report}\n---\n\nWhere each finding went:\n\n{demo.where_each_went(done)}\n"
 
 
+async def build_cases(cases: Sequence[Case], folder: Path) -> None:
+    await asyncio.to_thread(folder.mkdir, parents=True)  # a new one, so no old case stays
+    with tempfile.TemporaryDirectory(prefix="review-bot-sources-") as scratch:
+        builder = Builder(Path(scratch))
+        for case in cases:
+            await builder.build(case, folder / case.name)
+            print(f"{case.name}: built")
+
+
+async def run_eval_check(settings: Settings, cases: Sequence[Case]) -> bool:
+    """Print a line for each case as it is done, and a count at the end. True if all are fine."""
+    checked: list[Checked] = []
+    with tempfile.TemporaryDirectory(prefix="review-bot-eval-") as scratch:
+        builder = Builder(Path(scratch) / "sources")
+        async for each in check_cases(
+            cases, builder, Path(scratch), timeout_seconds=settings.proof_timeout_seconds
+        ):
+            checked.append(each)
+            print(show_checked(each), flush=True)
+    between = problems_between_halves(cases)
+    for problem in between:
+        print(f"PROBLEM  {one_line(problem)}")
+    print()
+    for kind, (fine, all_of_them) in summary(checked).items():
+        if all_of_them:
+            print(f"{kind.replace('_', ' ')}: {fine} of {all_of_them} can be used")
+    return not between and not any(each.problems for each in checked)
+
+
+def show_checked(each: Checked) -> str:
+    """What the container printed comes last, and is shown as it is: as text, line by line."""
+    about = each.case.about
+    severity = about.expected.severity if about.expected else "no bug"
+    what = f"{each.case.name}  ({about.half.replace('_', ' ')}, {severity})"
+    if not each.problems:
+        plural = "" if each.tests == 1 else "s"
+        shown = f", caught by {each.tests} hidden test{plural}" if each.tests else ""
+        return f"ok       {what}{shown}"
+    log = [f"    | {one_line(line)}" for line in each.log.splitlines()[-LOG_LINES:]]
+    return "\n".join([f"PROBLEM  {what}", *(f"    {one_line(it)}" for it in each.problems), *log])
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     for stream in (sys.stdout, sys.stderr):
         if isinstance(stream, io.TextIOWrapper):  # a terminal that isn't UTF-8 must not crash us
@@ -147,6 +230,12 @@ def main(argv: Sequence[str] | None = None) -> int:
             status, proofs = asyncio.run(prove_run(repo, folder, open_docker(settings)))
             print(list_proofs(status, proofs), end="")
             return FINISHED if status.is_complete else UNFINISHED
+        elif options.command == "eval":
+            cases = read_cases(cases_folder(), options.case)
+            if options.eval_command == "build":
+                asyncio.run(build_cases(cases, options.to))
+                return FINISHED
+            return FINISHED if asyncio.run(run_eval_check(settings, cases)) else UNFINISHED
         else:
             repo = GitRepo(Path.cwd())
             done, report = asyncio.run(
@@ -158,7 +247,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     except ScriptError as error:
         print(f"review-bot: the findings file can't be used:\n{error}", file=sys.stderr)
         return CANT_START
-    except (GitError, RulesError, RunFolderError, OSError, UnicodeDecodeError) as error:
+    except (CaseError, GitError, RulesError, RunFolderError, OSError, UnicodeDecodeError) as error:
         print(f"review-bot: {error}", file=sys.stderr)
         return CANT_START
     print(report, end="")

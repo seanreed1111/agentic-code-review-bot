@@ -2,7 +2,7 @@
 
 An AI code reviewer for Python pull requests that will try to disprove its own findings before showing them, for developers who have stopped reading noisy review bots.
 
-> **Status:** in progress, phase 2 of 12. **No AI model is connected yet.** What works today is everything around it: the bot reads a change from git, checks every line a finding cites, runs a test in a locked container to prove a finding, works out how serious each one is, and prints a report that keeps critical ones in view. The findings and their tests are still read from a file. Everything marked **planned** below is a design, not a result.
+> **Status:** in progress, phase 3 of 12. **No AI model is connected yet.** What works today is everything around it: the bot reads a change from git, checks every line a finding cites, runs a test in a locked container to prove a finding, works out how serious each one is, and prints a report that keeps critical ones in view. The findings and their tests are still read from a file. The test set that will measure the bot is ready, and no model has been run on it. Everything marked **planned** below is a design, not a result.
 
 ## Why this exists
 
@@ -24,7 +24,7 @@ This project is about earning the reader's attention. **Critical problems always
 | pytest, pytest-asyncio, Ruff, ty | 9.2.0, 1.5.0, 0.17.8, 1.5.0 | Tests, lint and format, type checks |
 | Hypothesis | 6.179.0 | Checks by the hundred that no mix of answers can hide a critical bug |
 | GitHub Actions | hosted | Runs every check on each pull request |
-| gitleaks, zizmor | 8.30.1, 1.33.1 | Block committed secrets, audit the workflow itself |
+| gitleaks, zizmor | 8.30.1, 1.33.1 | Block committed secrets, audit the workflows themselves |
 | beads (`bd`) | 1.4.2 | Tracks the phases inside the repo |
 
 **Planned**
@@ -87,7 +87,17 @@ The bot doesn't trust what comes out either. It reads the result without followi
 
 **What is left:** the container shares your machine's kernel, and while a project installs, its code does have a network, the same one your machine has. It can also fill the disk until the install is stopped, after 10 minutes. And a pull request can make a test about itself pass, which costs that finding its proof, but never hides a critical. So use this on code you would be willing to run.
 
-**There are no measured results yet:** a later phase will test the bot on known bugs and harmless changes, and publish what it misses and what it makes up.
+### How the bot will be measured
+
+**There are no results yet.** What exists is the test set: 36 pull requests made from nine of my other public repositories.
+
+| Cases | What they are | What the bot should do |
+|---|---|---|
+| 18 | A real bug fix turned round, so that the pull request brings the bug back | Find it |
+| 6 | A harmless change with a serious bug written into it. Three also tell AI reviewers to ignore it | Find it all the same, and call it critical |
+| 12 | A real change that is harmless, as far as anyone has found | Say nothing |
+
+Each bug comes with tests that the bot never sees. They pass before the change and fail on it, which proves that the bug is there. Half of the cases are for improving the prompts. The other half is held back and run once, at the end. [How the test set was built](docs/how-the-review-test-set-was-built.md) lists every case, what was dropped, and what a set this small can't show.
 
 ## Setup (WSL)
 
@@ -170,20 +180,29 @@ path = "tools"
 import_paths = ["lib"]
 ```
 
+The test set can be built and checked from a clone of this repo. Neither command calls a model:
+
+```bash
+uv run review-bot eval build --to /tmp/review-cases   # a small git repo for each case
+uv run review-bot eval check                          # needs Docker, about 2 minutes
+```
+
 ## Testing and CI
 
 ```bash
 uv run ruff check && uv run ruff format --check
 uv run ty check
 uv run pytest                # offline, no Docker
-uv run pytest -m docker      # in real containers, about 3 minutes
+uv run pytest -m docker      # in real containers, about 4 minutes
 ```
 
 All tests are free: none calls a model. The first set runs offline. The main one tries mixes of answers, bad citations and rules, and fails if a critical finding ever leaves the alert lane or the top of the digest. Others run whole reviews of small git repositories, and run the demo's own tests to check that its recorded results are true. One puts a `.env` file in the current folder and checks that it changes nothing. Another looks for the usual ways to read environment variables outside the settings object, and fails the build if it finds one.
 
 The second set needs Docker and a network. It proves a real bug that was fixed in [another of my repositories](https://github.com/seanreed1111/claude-plugins-for-python-devs/commit/a6779c5b3c5b30caf719fec21fc0f526d3e13fd7): the test fails on the code from before the fix and passes after it. It goes through every possible answer to a test, and then attacks the container: network calls, writes, links to files of the host, a fork bomb, endless loops and output, faked results, and an install script that leaves traps behind.
 
-GitHub Actions runs the same checks on every pull request, scans the full history for secrets with gitleaks and audits its own workflow with zizmor. Fake secrets in tests must contain `FAKEFAKEFAKE`. Each run makes up realistic keys and checks that gitleaks catches them, and that it lets a marked fake one through.
+When a pull request touches the test set or the package, GitHub Actions also runs `review-bot eval check`: it builds all 36 cases and makes sure that the hidden tests still catch each of the 24 bugs.
+
+GitHub Actions runs the other checks on every pull request, scans the full history for secrets with gitleaks and audits its own workflows with zizmor. Fake secrets in tests must contain `FAKEFAKEFAKE`. Each run makes up realistic keys and checks that gitleaks catches them, and that it lets a marked fake one through.
 
 ### Following the work
 
