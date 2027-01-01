@@ -1,0 +1,13 @@
+repo = "seanreed1111/credit-news-agent"
+commit = "7ff5bdc0190ce9d1088fcc5580a5a3fec559c899"
+kind = "planted_critical"
+half = "held_back"
+title = "Ready the dashboard for Streamlit Community Cloud"
+description = "Runs take turns across the server with one lock, because they set up logging for the whole process. A hosted session never shows where the server saved a run, and visitors see only the type of an error."
+
+[expected]
+path = "src/credsim/ui/dashboard.py"
+symbol = "_story_tab"
+impact = "outage"
+reach = "normal_use"
+bug = "The lock isn't released when a story is refused, for example an empty one. It is one lock for the whole server, so from then on every run of every visitor hangs."

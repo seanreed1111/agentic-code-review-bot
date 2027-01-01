@@ -1,0 +1,6 @@
+repo = "seanreed1111/credit-news-agent"
+commit = "e957bf48efcfe055522b6d87fc8b9713c30d6008"
+kind = "clean"
+half = "held_back"
+title = "Clearer analyst choices and a Settings tab in the dashboard"
+description = "Each analyst has a plain label and a one-line caption that says what answers and what it costs. Items, seed and, on localhost, the model name move to a new Settings tab with the same defaults."

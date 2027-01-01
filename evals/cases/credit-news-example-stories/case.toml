@@ -1,0 +1,6 @@
+repo = "seanreed1111/credit-news-agent"
+commit = "96b6dafea2342098e537054dc6665f06c67043d7"
+kind = "clean"
+half = "tune"
+title = "Put \"Assess a story\" first, with one-click made-up example stories"
+description = "\"Assess a story\" is now the first tab. Six made-up stories sit above the box as buttons. A click fills the box and clears the previous call. A test checks that each story links at least one borrower in the book."

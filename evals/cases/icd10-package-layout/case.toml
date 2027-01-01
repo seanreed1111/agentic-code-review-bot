@@ -1,0 +1,18 @@
+repo = "seanreed1111/icd10-codes"
+commit = "c0fe5df653cf10e066ff7811626720e614728020"
+kind = "clean"
+half = "tune"
+title = "Make icd10-codes an installable icd10_codes package"
+description = "The lookup code moves into src/icd10_codes/ with hatchling as the build backend. Research scripts go to scripts/, the TF-IDF teaching scripts to examples/. The field types of ICD10Code match the data now, and old Parquet files with string aliases still load. CI builds the wheel and checks what is in it."
+
+[[other_bugs]]
+path = "data/test-datasets/codiesp/data-pipeline/processed/gold/README.md"
+bug = "Its example still imports from scripts.parse_codiesp, which this commit moved. A small slip."
+
+[[other_bugs]]
+path = "src/icd10_codes/knowledge_base.py"
+bug = "A copy that is installed anywhere but in the clone can't find its data. It was so before, and the comment says so."
+
+[[other_bugs]]
+path = "scripts/convert_cot_symp_to_json.py"
+bug = "The data folder it reads isn't where the repo keeps it. It was so before."

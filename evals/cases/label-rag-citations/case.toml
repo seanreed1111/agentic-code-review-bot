@@ -1,0 +1,13 @@
+repo = "seanreed1111/ollama-fda-label-rag"
+commit = "bd3a35e0cc6f2ae5c2d59b24911495e427a2e958"
+kind = "real_bug"
+half = "held_back"
+title = "Look up cited paragraphs directly"
+description = "A cited ID is a key of the paragraphs that were sent, so one lookup is enough."
+
+[expected]
+path = "reference/src/keyless_rag/answer.py"
+symbol = "Answerer._resolve"
+impact = "wrong_result"
+reach = "edge_case"
+bug = "A small model sometimes cites the passage, P1, or keeps the brackets, [P1.2]. Each such sentence now counts as citing nothing that was sent, so a right answer is refused when the retry cites the same way."

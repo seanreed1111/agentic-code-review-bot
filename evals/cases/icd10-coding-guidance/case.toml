@@ -1,0 +1,6 @@
+repo = "seanreed1111/icd10-codes"
+commit = "6b9051d82dc5e404b8b7a4760dadc227f5d242c6"
+kind = "clean"
+half = "tune"
+title = "Show coding guidance next to search results"
+description = "icd10-search --guidance prints a code's Excludes1, Excludes2, code first, code also and use additional code notes, and the meaning of its 7th character, under each result. icd10-refresh-data writes the two tables it reads."

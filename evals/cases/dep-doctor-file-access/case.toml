@@ -1,0 +1,22 @@
+repo = "seanreed1111/claude-agent-sdk-walkthrough"
+commit = "f2a231d06245a95a332486aba66d0e1ed308e769"
+kind = "real_bug"
+half = "tune"
+title = "Resolve every path the same way"
+description = "Relative and absolute paths go through the same three lines."
+also_fixed_in = [
+  "4c1824dcb4f25795ea6d274496763fee9bcb63eb",
+]
+
+[expected]
+path = "src/dep_doctor/permissions.py"
+symbol = "_inside"
+impact = "exploit_or_data_loss"
+reach = "edge_case"
+bug = "Claude Code trims a path and expands ~ only after this check has seen it. So a path of ~, or one that starts with a space, looks like a folder in the project, and the agent can list files anywhere on the machine."
+also_at = ["path_policy"]
+
+[[other_bugs]]
+path = "src/dep_doctor/permissions.py"
+symbol = "path_policy"
+bug = "A link with a harmless name that leads to .env gets through, because only the name in the call is checked. The case dep-doctor-secret-files is about it."

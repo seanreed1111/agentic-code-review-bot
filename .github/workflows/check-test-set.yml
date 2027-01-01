@@ -1,0 +1,35 @@
+# Builds all 36 cases of the test set and runs the hidden tests of its 24 bugs, in containers.
+# Only when a pull request touches the cases, the package or what it is installed with. Like ci.yml: no secret, no model, actions pinned to full SHAs.
+name: check-test-set
+
+on:
+  pull_request:
+    paths:
+      - evals/**
+      - src/review_bot/**
+      - pyproject.toml
+      - uv.lock
+      - .github/workflows/check-test-set.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-test-set-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  eval-check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.14.0"
+          enable-cache: false
+      - run: uv sync --locked
+      - run: uv run review-bot eval check

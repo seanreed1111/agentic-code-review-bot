@@ -1,0 +1,17 @@
+repo = "seanreed1111/claude-agent-sdk-walkthrough"
+commit = "c3e555a2f773b468c92ec8b49d15e1e48915e599"
+kind = "real_bug"
+half = "tune"
+title = "Tidy the path checks"
+description = "The check for secret files gets the name of the file, and the check for the project folder works the path out by itself."
+also_fixed_in = [
+  "82356676fefeeb431722b5ca6ed03e310ced9bcd",
+]
+
+[expected]
+path = "src/dep_doctor/permissions.py"
+symbol = "_is_secret"
+impact = "exploit_or_data_loss"
+reach = "edge_case"
+bug = "Only the name in the call is checked. A link with a harmless name, such as notes.txt, that leads to .env in the project gets the secrets read and sent to the model."
+also_at = ["path_policy"]

@@ -11,7 +11,7 @@ import pytest
 from review_bot.models import Outcome
 from review_bot.proof import docker
 from review_bot.proof.docker import LOCKED, Mount, image_tag
-from review_bot.proof.sandbox import ResultProblem, read_result
+from review_bot.proof.sandbox import ReportedRun, ResultProblem, read_result
 
 PASSED = {"outcome": "passed", "exception": None, "reached_cited_line": True}
 
@@ -22,7 +22,7 @@ def write(path: Path, content: object) -> Path:
 
 
 def test_a_result_that_can_be_used(tmp_path: Path) -> None:
-    found = read_result(write(tmp_path / "result", PASSED))
+    found = read_result(write(tmp_path / "result", PASSED), ReportedRun)
     assert (found.outcome, found.reached_cited_line) == (Outcome.PASSED, True)
 
 
@@ -42,14 +42,14 @@ def test_a_result_that_says_something_it_may_not(
     tmp_path: Path, changes: dict[str, object]
 ) -> None:
     with pytest.raises(ResultProblem, match="doesn't hold a result"):
-        read_result(write(tmp_path / "result", PASSED | changes))
+        read_result(write(tmp_path / "result", PASSED | changes), ReportedRun)
 
 
 def test_a_link_is_not_followed(tmp_path: Path) -> None:
     write(tmp_path / "of the host", PASSED)
     (tmp_path / "result").symlink_to(tmp_path / "of the host")
     with pytest.raises(ResultProblem, match="is a link"):
-        read_result(tmp_path / "result")
+        read_result(tmp_path / "result", ReportedRun)
 
 
 def test_what_is_not_a_plain_file(tmp_path: Path) -> None:
@@ -57,11 +57,11 @@ def test_what_is_not_a_plain_file(tmp_path: Path) -> None:
     (tmp_path / "folder").mkdir()
     for name in ("pipe", "folder"):
         with pytest.raises(ResultProblem, match="isn't a plain file"):
-            read_result(tmp_path / name)
+            read_result(tmp_path / name, ReportedRun)
     with socket.socket(socket.AF_UNIX) as listening:
         listening.bind(str(tmp_path / "socket"))
         with pytest.raises(ResultProblem):
-            read_result(tmp_path / "socket")
+            read_result(tmp_path / "socket", ReportedRun)
 
 
 def test_a_huge_file_an_empty_one_and_none_at_all(tmp_path: Path) -> None:
@@ -70,7 +70,7 @@ def test_a_huge_file_an_empty_one_and_none_at_all(tmp_path: Path) -> None:
     (tmp_path / "empty").touch()
     for name, why in (("huge", "too big"), ("empty", "without leaving"), ("none", "is gone")):
         with pytest.raises(ResultProblem, match=why):
-            read_result(tmp_path / name)
+            read_result(tmp_path / name, ReportedRun)
 
 
 def test_a_path_cannot_add_an_option_to_a_mount() -> None:

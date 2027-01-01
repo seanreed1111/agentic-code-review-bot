@@ -1,0 +1,6 @@
+repo = "seanreed1111/claude-plugins-for-python-devs"
+commit = "d365c5b0f3201386081bd5e312728d32d3cdbd75"
+kind = "clean"
+half = "tune"
+title = "Give the on/off switches true/false names; old names still read"
+description = "The plugin's own switches now take true or false: PYTHON_DEV_TOOLKIT_HOOKS_IS_ON, PYTHON_DEV_TOOLKIT_RULES_IS_ON and PYTHON_DEV_TOOLKIT_MUTMUT_IS_ON. The older name counts only when the new one is unset, so no repo that set one changes behaviour. code-health gets the same with gate_is_fail."

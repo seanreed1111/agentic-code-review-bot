@@ -1,0 +1,14 @@
+repo = "seanreed1111/claude-plugins-for-python-devs"
+commit = "d01b0a1c020f0767db8916f4f185cda6de557651"
+kind = "real_bug"
+half = "tune"
+title = "Simplify how path patterns are compiled"
+description = "Turns each pattern into a regular expression in one short loop."
+leaves_out = ["plugins/code-health/docs/*"]
+
+[expected]
+path = "plugins/code-health/server/src/codehealth/globs.py"
+symbol = "_compile"
+impact = "wrong_result"
+reach = "edge_case"
+bug = "A pattern such as src/[ab].py counts as a pattern, but its brackets are taken literally, so it matches no file. In include and exclude nobody is told."

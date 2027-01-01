@@ -1,0 +1,15 @@
+# Post 2 holds the answers of two held-back cases.
+repo = "seanreed1111/claude-agent-sdk-walkthrough"
+commit = "abecaf68df83b95b7e7e2490e3c7b41b5b0efd0c"
+kind = "real_bug"
+half = "tune"
+title = "Shorten the options of a run"
+description = "Sets only the options that this service needs."
+leaves_out = ["posts/02-fix-pins/*"]
+
+[expected]
+path = "posts/05-serve-many-users/src/dep_doctor/options.py"
+symbol = "build_options"
+impact = "wrong_result"
+reach = "edge_case"
+bug = "The SDK takes at most 1 MiB in one message from the CLI by default. An agent that reads about a megabyte of files at once goes over it, and the user gets an error instead of an answer."

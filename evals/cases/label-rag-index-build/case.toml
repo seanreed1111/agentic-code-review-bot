@@ -1,0 +1,13 @@
+repo = "seanreed1111/ollama-fda-label-rag"
+commit = "3e7e8ca888844a3114f9986cc055adee3ce44b1b"
+kind = "real_bug"
+half = "held_back"
+title = "Embed the batches in one loop"
+description = "Each batch goes to the embedder directly, with one setting less."
+
+[expected]
+path = "reference/src/keyless_rag/indexer.py"
+symbol = "_embed_all"
+impact = "outage"
+reach = "edge_case"
+bug = "One embedding request that times out or drops ends the whole index build, and the API doesn't start without an index."

@@ -1,0 +1,6 @@
+repo = "seanreed1111/credit-news-agent"
+commit = "a6750edcab63e86da00ea4ba8a6f77ac2ba64542"
+kind = "clean"
+half = "held_back"
+title = "Name the dashboard's headless switch as a boolean: headless_is_on"
+description = "credsim ui --headless and CREDSIM_UI_HEADLESS become --headless-is-on and CREDSIM_UI_HEADLESS_IS_ON. The old names are removed, not kept as fallbacks."

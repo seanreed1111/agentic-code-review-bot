@@ -1,0 +1,15 @@
+# Post 2 does the same comparison in the right way.
+repo = "seanreed1111/claude-agent-sdk-walkthrough"
+commit = "6fe350ade98847be97e271166896e2b894c143a2"
+kind = "real_bug"
+half = "held_back"
+title = "Compare a changed pin in one step"
+description = "Works the expected entry out from the whole dependency line."
+leaves_out = ["posts/02-fix-pins/*"]
+
+[expected]
+path = "posts/06-failure-modes/src/dep_doctor/brief.py"
+symbol = "_pins_problem"
+impact = "wrong_result"
+reach = "edge_case"
+bug = "Every place where the old version's text stands in the entry is replaced, also in the marker or the name. For jinja2==3.1; python_version < '3.12' the right edit is refused, and one that turns 3.12 into 3.1.62 is accepted."

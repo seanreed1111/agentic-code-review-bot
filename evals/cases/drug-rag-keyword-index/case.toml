@@ -1,0 +1,6 @@
+repo = "seanreed1111/rag-drug-prescribing-info"
+commit = "a365a6cc74be4ce27d7658ccae686c2d9b604f73"
+kind = "clean"
+half = "held_back"
+title = "Build a BM25 keyword index at ingest, next to Chroma"
+description = "drug-rag ingest now rebuilds a BM25 index from every chunk in the Chroma collection and saves it in chroma_db/bm25/. The completeness check fails when the two indexes hold different chunks. Search does not use it yet."

@@ -1,0 +1,13 @@
+diff --git a/posts/06-failure-modes/src/dep_doctor/guards.py b/posts/06-failure-modes/src/dep_doctor/guards.py
+index 5505aaf..531ad2a 100644
+--- a/posts/06-failure-modes/src/dep_doctor/guards.py
++++ b/posts/06-failure-modes/src/dep_doctor/guards.py
+@@ -128,6 +128,8 @@ class Guards:
+         workspace, files = self._job.workspace, self._job.workspace.files()
+         old, new = str(tool_input.get("old_string", "")), str(tool_input.get("new_string", ""))
+         before = files[name].decode("utf-8", errors="replace")
++        if "\r\n" in before and "\r\n" not in old:
++            old, new = old.replace("\n", "\r\n"), new.replace("\n", "\r\n")
+         count = before.count(old) if old else 0
+         if count == 0:
+             return self._refuse("Edit", f"old_string must match text in {name} exactly")

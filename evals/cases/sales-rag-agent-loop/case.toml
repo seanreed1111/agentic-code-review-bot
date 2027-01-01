@@ -1,0 +1,15 @@
+# The README and the guides in docs/ list this bug.
+repo = "seanreed1111/rag-over-sales-spreadsheets"
+commit = "133be66f4e2d3b315e9f1ee57304a8057791c48b"
+kind = "real_bug"
+half = "held_back"
+title = "Simplify the error handling of the agent loop"
+description = "The loop needs only the exception of our own guard."
+leaves_out = ["README.md", "docs/*"]
+
+[expected]
+path = "xlrag/agent.py"
+symbol = "agent_answer"
+impact = "wrong_result"
+reach = "normal_use"
+bug = "A query that passes the guard but fails in DuckDB, for example with a wrong column name, raises out of the loop. The question ends in an error instead of going back to the model."

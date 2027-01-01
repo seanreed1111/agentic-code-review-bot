@@ -1,0 +1,6 @@
+repo = "seanreed1111/ollama-fda-label-rag"
+commit = "37555c39f2d2dfaa43171f23ec6f23069dc32837"
+kind = "clean"
+half = "held_back"
+title = "CI: split the full-stack job into a hard gate and a soft model-quality check"
+description = "The hard gate fails the job: every service healthy, the index built and verified, known questions retrieve the expected passage, and the citation pipeline answers with a stand-in model. The soft check reports whether the small model answers well, and never fails the job."

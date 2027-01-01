@@ -1,0 +1,14 @@
+diff --git a/posts/06-failure-modes/src/dep_doctor/brief.py b/posts/06-failure-modes/src/dep_doctor/brief.py
+index f83c755..2b79b5a 100644
+--- a/posts/06-failure-modes/src/dep_doctor/brief.py
++++ b/posts/06-failure-modes/src/dep_doctor/brief.py
+@@ -46,7 +46,8 @@ def _pins_problem(brief: Brief, before: str, after: str) -> str | None:
+             old = parse_pin(old_entry)
+             if old is None or old.name not in wanted:
+                 return f"the brief doesn't mention {old.name if old else 'that dependency'}"
+-            if new_entry != old_entry.replace(old.version, wanted[old.name]):
++            name, _, rest = old_entry.partition("==")
++            if new_entry != f"{name}=={rest.replace(old.version, wanted[old.name], 1)}":
+                 return f"the brief asks for {old.name} {wanted[old.name]}, and nothing else"
+     except PinsUnreadable:
+         return f"that would break {PINS}"

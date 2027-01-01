@@ -1,0 +1,32 @@
+diff --git a/plugins/code-health/server/src/codehealth/analysis.py b/plugins/code-health/server/src/codehealth/analysis.py
+index 1dbc693..6388491 100644
+--- a/plugins/code-health/server/src/codehealth/analysis.py
++++ b/plugins/code-health/server/src/codehealth/analysis.py
+@@ -42,6 +42,10 @@ _FUNCTION_METRICS = {
+ }
+ 
+ 
++def _normalise(path: str) -> str:
++    return path.removeprefix("./").rstrip("/")
++
++
+ def _ref_label(ref: str | None) -> str:
+     if ref is None:
+         return "worktree"
+@@ -94,7 +98,7 @@ class CodeHealth:
+             return chosen
+         wanted: dict[str, str] = {}
+         for raw in paths:
+-            pattern = raw.removeprefix("./").rstrip("/")
++            pattern = _normalise(raw)
+             for path, blob in all_files.items():
+                 if not path.endswith(".py"):
+                     continue
+@@ -311,6 +315,7 @@ class CodeHealth:
+         limit: int = 20,
+     ) -> CouplingResult:
+         window = since or self.settings.hotspot_window
++        path = _normalise(path) if path is not None else None
+         shared_min = min_shared if min_shared is not None else self.settings.coupling_min_shared
+         percent_min = min_percent if min_percent is not None else self.settings.coupling_min_percent
+         commits, _skipped, renamed = self._history(window)

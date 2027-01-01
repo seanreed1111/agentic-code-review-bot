@@ -1,0 +1,6 @@
+repo = "seanreed1111/credit-agreement-rag"
+commit = "c4e437f4cf9fd3752538fb5fda146ba360d8de2a"
+kind = "clean"
+half = "tune"
+title = "Take the 91 eval questions from rag-source-datasets"
+description = "The question file is now built from a copy of the dataset's cases at a fixed commit, in place of the old workbook. Q01 to Q36 are unchanged. Retrieval and citation scores can now require several quotes and several filings."

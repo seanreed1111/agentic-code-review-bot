@@ -1,0 +1,20 @@
+diff --git a/src/credsim/ui/dashboard.py b/src/credsim/ui/dashboard.py
+index 605d49c..7b846d3 100644
+--- a/src/credsim/ui/dashboard.py
++++ b/src/credsim/ui/dashboard.py
+@@ -337,11 +337,14 @@ def _story_tab(base: Settings, choice: _Choice) -> None:
+         settings = base.model_copy(
+             update={"analyst": choice.analyst, "model": choice.model}
+         )
++        lock = _run_lock()
++        lock.acquire()
+         try:
+-            with st.spinner("Assessing…"), _run_lock():
++            with st.spinner("Assessing…"):
+                 st.session_state["story_result"] = _LastStory(
+                     app.assess_story(settings, text), app.model_name(settings)
+                 )
++            lock.release()
+             _spent(base, choice, 1)
+         except (ConfigurationError, ValueError) as error:
+             st.session_state.pop("story_result", None)

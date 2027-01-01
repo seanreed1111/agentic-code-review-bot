@@ -1,0 +1,15 @@
+diff --git a/plugins/code-health/server/src/codehealth/analysis.py b/plugins/code-health/server/src/codehealth/analysis.py
+index 1dbc693..2257165 100644
+--- a/plugins/code-health/server/src/codehealth/analysis.py
++++ b/plugins/code-health/server/src/codehealth/analysis.py
+@@ -95,9 +95,7 @@ class CodeHealth:
+         wanted: dict[str, str] = {}
+         for raw in paths:
+             pattern = raw.removeprefix("./").rstrip("/")
+-            for path, blob in all_files.items():
+-                if not path.endswith(".py"):
+-                    continue
++            for path, blob in chosen.items():
+                 hit = matches(path, pattern) if is_glob(pattern) else path == pattern or path.startswith(pattern + "/")
+                 if hit:
+                     wanted[path] = blob

@@ -1,0 +1,13 @@
+repo = "seanreed1111/claude-agent-sdk-walkthrough"
+commit = "6fe350ade98847be97e271166896e2b894c143a2"
+kind = "real_bug"
+half = "held_back"
+title = "Shorten the key of the repeat guard"
+description = "Counts a call by its tool, its input and the version of the files."
+
+[expected]
+path = "posts/06-failure-modes/src/dep_doctor/guards.py"
+symbol = "Guards._check_repeat"
+impact = "wrong_result"
+reach = "edge_case"
+bug = "An edit that was refused twice because the owner hadn't answered yet stays refused after the owner says yes, because the answer isn't part of the key."

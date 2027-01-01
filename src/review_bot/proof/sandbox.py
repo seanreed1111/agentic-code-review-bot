@@ -1,5 +1,7 @@
 """Run a generated test on the pull request and on the code before it, and say what that shows.
 
+It can also run a project's own tests, in place. The test set is checked that way.
+
 The code under test decides what it prints and what it writes in its result file, so this module
 trusts neither. At worst, a pull request can talk its own test down. It can't get at this machine.
 """
@@ -7,7 +9,7 @@ trusts neither. At worst, a pull request can talk its own test down. It can't ge
 import asyncio
 import os
 import secrets
-from collections.abc import AsyncGenerator, Callable, Coroutine, Sequence
+from collections.abc import AsyncGenerator, Callable, Coroutine, Mapping, Sequence
 from contextlib import asynccontextmanager, suppress
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -35,6 +37,7 @@ from review_bot.proof.docker import DockerProblem, Ended, Mount
 from review_bot.proof.projects import Project, find_project
 
 PLUGIN = Path(__file__).with_name("proof_plugin.py")
+OWN_TESTS_PLUGIN = Path(__file__).with_name("own_tests_plugin.py")
 TEST_FILE = "test_generated.py"
 RESULT_FILE = "result.json"
 MAX_RESULT_BYTES = 1_000_000
@@ -74,6 +77,21 @@ class ReportedRun(Model):
         if name is not None and not (name.isidentifier() and len(name) <= 100):
             raise ValueError("isn't the name of an exception")
         return name
+
+
+class ReportedTests(Model):
+    """What the plugin for a project's own tests writes, by the name pytest gives each test."""
+
+    tests: dict[str, Literal[Outcome.PASSED, Outcome.FAILED, Outcome.BROKEN]]
+
+
+@dataclass(frozen=True)
+class OwnTests:
+    """How a project's own tests ended. A skipped one counts as broken: it shows nothing."""
+
+    tests: dict[str, Outcome]
+    log: str  # untrusted, like the names of the tests
+    problem: str | None = None  # why there is no result
 
 
 @dataclass(frozen=True)
@@ -198,23 +216,72 @@ class DockerSandbox:
         """Run the test once. The container can write to one file, which is made for it here."""
         image = await self._once.get("image", docker.ready_image)
         installed = await self._installed(image, ref, path)
+        lines = ",".join(f"{first}-{last}" for first, last in watched.lines)
+        ended, result = await self._run(
+            image,
+            installed,
+            PLUGIN,
+            {TEST_FILE: test.code},
+            [
+                *("-p", "proof_plugin", "--import-mode=importlib"),
+                *("-c", "/dev/null", "--rootdir", f"/work/{installed.project.folder}"),
+                *("--cited", f"/work/{path}:{lines}"),
+                *(["--cited-only-in-functions"] if watched.only_in_functions else []),
+                *("--proof-out", f"/out/{RESULT_FILE}", f"/proof/{TEST_FILE}"),
+            ],
+        )
+        return await asyncio.to_thread(_read_attempt, ended, result, self.timeout_seconds)
+
+    async def run_own_tests(self, ref: Ref, paths: Sequence[str]) -> OwnTests:
+        """Run test files that are in this version, as the project would.
+
+        Unlike a generated test they get the project's conftest.py and pytest settings. So this is
+        for code that somebody has read, and the container is just as locked. All the files have to
+        belong to one project.
+        """
+        try:
+            image = await self._once.get("image", docker.ready_image)
+            installed = await self._installed(image, ref, paths[0])
+            ended, result = await self._run(
+                image,
+                installed,
+                OWN_TESTS_PLUGIN,
+                {},
+                [
+                    *("-p", OWN_TESTS_PLUGIN.stem, "--own-tests-out", f"/out/{RESULT_FILE}"),
+                    *(f"/work/{path}" for path in paths),
+                ],
+            )
+            found = await asyncio.to_thread(
+                _read_as, ReportedTests, ended, result, self.timeout_seconds
+            )
+        except DockerProblem as problem:
+            return OwnTests({}, problem.log, str(problem))
+        except ResultProblem as problem:
+            return OwnTests({}, ended.log, str(problem))
+        return OwnTests(dict(found.tests), ended.log)
+
+    async def _run(
+        self,
+        image: str,
+        installed: Installed,
+        plugin: Path,
+        files: Mapping[str, str],
+        arguments: Sequence[str],
+    ) -> tuple[Ended, Path]:
+        """One run of pytest, without a network. Also where the plugin was told to write."""
         project = installed.project
         folder = self.target.workspace / f"run-{secrets.token_hex(8)}"
         result = folder / "out" / RESULT_FILE
-        await asyncio.to_thread(_lay_out, folder, test.code, result)
+        await asyncio.to_thread(_lay_out, folder, plugin, files, result)
         work = f"/work/{project.folder}"
-        lines = ",".join(f"{first}-{last}" for first, last in watched.lines)
         search = ["/proof", work, *(f"/work/{each}" for each in project.import_paths)]
         async with self._room:
             ended = await docker.run(
                 image,
                 [
-                    *(PYTHON, "-P", "-m", "pytest", "--color=no", "-p", "proof_plugin"),
-                    *("-p", "no:cacheprovider", "--import-mode=importlib"),
-                    *("-c", "/dev/null", "--rootdir", work),
-                    *("--cited", f"/work/{path}:{lines}"),
-                    *(["--cited-only-in-functions"] if watched.only_in_functions else []),
-                    *("--proof-out", f"/out/{RESULT_FILE}", f"/proof/{TEST_FILE}"),
+                    *(PYTHON, "-P", "-m", "pytest", "--color=no", "-p", "no:cacheprovider"),
+                    *arguments,
                 ],
                 options=("--network", "none", "--ulimit", f"fsize={MAX_FILE_BYTES}"),
                 variables={
@@ -233,7 +300,7 @@ class DockerSandbox:
                 folder=work,
                 seconds=self.timeout_seconds,
             )
-        return await asyncio.to_thread(_read_attempt, ended, result, self.timeout_seconds)
+        return ended, result
 
     async def _installed(self, image: str, ref: Ref, path: str) -> Installed:
         project = await find_project(self.target.code, ref, path, self.target.rules)
@@ -306,10 +373,11 @@ def _hand_over(folder: Path) -> None:
         trees.give(folder, NOBODY, NOBODY)
 
 
-def _lay_out(folder: Path, test: str, result: Path) -> None:
+def _lay_out(folder: Path, plugin: Path, files: Mapping[str, str], result: Path) -> None:
     (folder / "proof").mkdir(parents=True)
-    (folder / "proof" / PLUGIN.name).write_bytes(PLUGIN.read_bytes())
-    (folder / "proof" / TEST_FILE).write_text(test, encoding="utf-8")
+    (folder / "proof" / plugin.name).write_bytes(plugin.read_bytes())
+    for name, text in files.items():
+        (folder / "proof" / name).write_text(text, encoding="utf-8")
     result.parent.mkdir()
     result.touch()
     _hand_over(folder)
@@ -318,18 +386,27 @@ def _lay_out(folder: Path, test: str, result: Path) -> None:
 def _read_attempt(ended: Ended, result: Path, seconds: int) -> Attempt:
     """One run as it counts. Without a result that can be used, the test is broken."""
     try:
-        if ended.is_out_of_time:
-            raise ResultProblem(f"it was still running after {seconds} seconds")
-        found = read_result(result)
+        found = _read_as(ReportedRun, ended, result, seconds)
     except ResultProblem as problem:
-        reason = str(problem)
-        if ended.code == docker.KILLED and not ended.is_out_of_time:
-            reason = "it was killed, most likely because it ran out of memory"
-        return Attempt(Run(outcome=Outcome.BROKEN), ended.log, reason)
+        return Attempt(Run(outcome=Outcome.BROKEN), ended.log, str(problem))
     return Attempt(Run(**found.model_dump()), ended.log)
 
 
-def read_result(path: Path) -> ReportedRun:
+def _read_as[M: Model](kind: type[M], ended: Ended, result: Path, seconds: int) -> M:
+    """The result of a run, or why there is none that can be used."""
+    if ended.is_out_of_time:
+        raise ResultProblem(f"it was still running after {seconds} seconds")
+    try:
+        return read_result(result, kind)
+    except ResultProblem as problem:
+        if ended.code == docker.KILLED:
+            raise ResultProblem(
+                "it was killed, most likely because it ran out of memory"
+            ) from problem
+        raise
+
+
+def read_result[M: Model](path: Path, kind: type[M]) -> M:
     """Read a file that untrusted code wrote. No link is followed, and no pipe is waited for."""
     try:
         file = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
@@ -347,7 +424,7 @@ def read_result(path: Path) -> ReportedRun:
     if not content:
         raise ResultProblem("it ended without leaving a result")
     try:
-        return ReportedRun.model_validate_json(content)
+        return kind.model_validate_json(content)
     except ValidationError as error:
         raise ResultProblem("its result file doesn't hold a result") from error
 

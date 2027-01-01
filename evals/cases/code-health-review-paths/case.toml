@@ -1,0 +1,14 @@
+repo = "seanreed1111/claude-plugins-for-python-devs"
+commit = "d01b0a1c020f0767db8916f4f185cda6de557651"
+kind = "real_bug"
+half = "tune"
+title = "Look paths up among all files of the repo"
+description = "A review of explicit paths goes through the file list directly."
+leaves_out = ["plugins/code-health/docs/*"]
+
+[expected]
+path = "plugins/code-health/server/src/codehealth/analysis.py"
+symbol = "CodeHealth._select_paths"
+impact = "wrong_result"
+reach = "normal_use"
+bug = "As soon as a review names a path or a pattern, files that include or exclude leave out, such as migrations and vendored code, are reviewed as well."

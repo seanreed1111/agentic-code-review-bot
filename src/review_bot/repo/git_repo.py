@@ -6,10 +6,11 @@ in the pull request can't change what the bot sees. Git runs with an argument li
 
 import asyncio
 import re
-from collections.abc import AsyncGenerator, Awaitable, Callable, Iterator, Sequence
+from collections.abc import AsyncGenerator, Awaitable, Callable, Iterator, Mapping, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
+from types import MappingProxyType
 
 from review_bot.models import Ref
 from review_bot.repo.diff import (
@@ -37,6 +38,7 @@ REGULAR_FILES = {"100644", "100755"}
 LINK = "120000"
 NO_FILE = "000000"
 FILES_AT_ONCE = 8
+NONE: Mapping[str, str] = MappingProxyType({})
 
 
 class GitError(Exception):
@@ -58,13 +60,16 @@ class TreeEntry:
 class GitRepo:
     folder: Path
 
-    async def run(self, *arguments: str, dates: str | None = None) -> bytes:
-        """Run git. ``dates`` fixes both dates of a commit, which only the demo makes."""
-        variables = (
-            () if dates is None else (f"GIT_AUTHOR_DATE={dates}", f"GIT_COMMITTER_DATE={dates}")
-        )
+    async def run(
+        self, *arguments: str, dates: str | None = None, variables: Mapping[str, str] = NONE
+    ) -> bytes:
+        """Run git. ``dates`` fixes both dates of a commit, for the demo and the test set."""
+        given = dict(variables)
+        if dates is not None:
+            given |= {"GIT_AUTHOR_DATE": dates, "GIT_COMMITTER_DATE": dates}
         process = await asyncio.create_subprocess_exec(
-            *(*CLEAN_ENV, *variables, *GIT, *arguments),
+            *(*CLEAN_ENV, *(f"{name}={value}" for name, value in given.items())),
+            *(*GIT, *arguments),
             cwd=self.folder,
             stdin=asyncio.subprocess.DEVNULL,
             stdout=asyncio.subprocess.PIPE,
