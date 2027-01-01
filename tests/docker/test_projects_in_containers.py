@@ -95,10 +95,19 @@ async def test_what_an_install_script_can_see_and_leave_behind(tmp_path: Path) -
 
 
 async def test_folders_too_deep_to_delete_the_usual_way(tmp_path: Path) -> None:
+    """Where AppArmor guards the container, as on Ubuntu, it can't make a path over 4,096 bytes.
+
+    Seen from the host such a path is longer still, so as deep as it gets is deep enough.
+    """
     extra = """os.chdir("/env")
-    for _ in range(3000):
-        os.mkdir("deep")
-        os.chdir("deep")
+    depth = 0
+    try:
+        for depth in range(3000):
+            os.mkdir("deep")
+            os.chdir("deep")
+    except OSError:
+        pass
+    assert depth > 500, depth
     os.chdir("/work")"""
     shown = await prove(tmp_path, project(extra=extra), "src/shop.py", TEST)
     assert shown.proof is Proof.REGRESSION, (shown.reason, shown.log_tail)
