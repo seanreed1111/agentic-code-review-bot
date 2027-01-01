@@ -68,7 +68,9 @@ jobs:
           enable-cache: false
       - run: uv sync --locked
       - name: The command works when the package is built and installed on its own
-        run: uvx --from . review-bot --version
+        run: |
+          uvx --from . review-bot --version
+          cd "$RUNNER_TEMP" && uvx --from "$GITHUB_WORKSPACE" review-bot demo
       - run: uv run pytest -q
 
   # gitleaks over the full history and the checked-out tree, with .gitleaks.toml. A fake
