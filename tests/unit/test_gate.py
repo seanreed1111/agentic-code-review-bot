@@ -93,6 +93,14 @@ async def test_the_cited_line_itself_needs_evidence(
     assert not found.location_is_confirmed
 
 
+async def test_the_evidence_nearest_to_the_cited_line_decides_where_a_finding_goes(
+    check: Gate,
+) -> None:
+    both = draft(cite("app.py", 7, "line 7"), cite("app.py", 9, "line 9"))
+    (found,) = await check(both.model_copy(update={"line": 9}))
+    assert found.line == 9
+
+
 async def test_a_file_that_cannot_be_read_costs_no_other_finding(check: Gate) -> None:
     class Broken(GitCodeReader):
         async def read_lines(self, ref: Ref, path: str) -> Sequence[str] | None:
@@ -163,6 +171,14 @@ async def test_an_answer_with_a_bad_citation_counts_as_unsure(
         checked = await check_verification(answer(verdict, *facts, *evidence), check.code)
         assert checked.verdict is Verdict.UNSURE
         assert "doesn't count" in checked.reason
+
+
+async def test_the_reason_says_whether_a_citation_was_wrong_or_missing(check: Gate) -> None:
+    facts = (Verdict.UPHELD, Impact.CODE_QUALITY, Reach.NOT_SHOWN)
+    wrong = await check_verification(answer(*facts, cite("app.py", 6, "made up")), check.code)
+    missing = await check_verification(answer(*facts), check.code)
+    assert "a line it cites is not there" in wrong.reason
+    assert "it cites no line" in missing.reason
 
 
 async def test_a_made_up_source_for_the_right_answer_counts_as_none(check: Gate) -> None:
