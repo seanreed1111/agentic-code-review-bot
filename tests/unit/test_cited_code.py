@@ -110,6 +110,17 @@ def test_a_class_has_run_when_one_of_its_methods_has(line: str) -> None:
     assert cited_code(TREE, at(line)) == CitedCode("Shop", whole)
 
 
+@pytest.mark.parametrize(
+    ("first_statement", "last_line"), [("if ready:\n        go()", 3), ("go(ready)", 2)]
+)
+def test_a_first_statement_that_is_no_docstring_counts_as_code(
+    first_statement: str, last_line: int
+) -> None:
+    tree = parse(f"def start(ready):\n    {first_statement}\n    return 1".split("\n"))
+    statement = Watched(((2, last_line),), only_in_functions=True)
+    assert cited_code(tree, 2) == CitedCode("start", statement)
+
+
 def test_an_empty_line_outside_any_function_is_the_whole_file() -> None:
     found = cited_code(TREE, 5)
     assert found == CitedCode(None, Watched(((1, at("return 2")),), only_in_functions=False))
